@@ -2182,3 +2182,122 @@ body.mb-full-arena .hero-hand-tray {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   GDD BENCHMARK & RESPONSIVE UI POLISH (R05, R07, R10, MBV12, WPT-02, N8-04)
+   ========================================================================== */
+/* R10: Clear keyboard focus ring for Tab / Enter / Space navigation */
+button:focus-visible,
+[tabindex]:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* MBV12: Mobile Opponent Switcher Tabs during Mậu Binh Comparing / Showdown */
+.mb-opp-tabs {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.mb-opp-tab {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(14, 20, 30, 0.9);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.mb-opp-tab.active {
+  background: linear-gradient(180deg, #e7be67 0%, #c08c2f 100%);
+  color: #161108;
+  border-color: var(--gold);
+}
+
+@media (max-width: 768px) {
+  .mb-opp-tabs { display: flex; }
+  .mb-player-box.mb-mobile-hidden { display: none; }
+}
+
+/* R05: Mobile 7+6 two-row card tray for Tiến Lên / Sâm Lốc (no horizontal scroll!) */
+@media (max-width: 640px) {
+  .hero-cards-fan {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+    max-width: 360px;
+    margin: 0 auto;
+    padding: 4px 2px;
+  }
+  .card.tl-card {
+    width: 44px;
+    height: 62px;
+    margin-left: -10px !important;
+  }
+  .card.tl-card:first-child,
+  .card.tl-card:nth-child(8) {
+    margin-left: 0 !important;
+  }
+}
+
+/* R07 / S02: Sâm Lốc "Còn 1 lá" pulsing alert */
+.seat-status-tag.tag-onecard {
+  background: rgba(224, 45, 58, 0.9);
+  border-color: #ff99a2;
+  color: #ffffff;
+  animation: urgentPulse 0.75s ease-in-out infinite alternate;
+}
+
+/* B02 / R05: Inline error reason next to Đánh Bài */
+.inline-err-hint {
+  color: #ff99a2;
+  font-weight: 700;
+}
+
+/* WPT-02 / N8-04: Game Log & Hand History Drawer */
+.gamelog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.gamelog-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(13, 19, 29, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.gamelog-time {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* R10: Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
