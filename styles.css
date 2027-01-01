@@ -839,6 +839,74 @@ body.deck-2color .card.suit-C { color: #1a202c; border-color: #cbd5e1; }
   text-align: center;
 }
 
+/* Mậu Binh Showdown Open 3-Chi Grid on Opponent Seats */
+.mb-seat-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: rgba(10, 14, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.mb-seat-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: all 0.25s ease;
+}
+
+.mb-seat-row .card.mini {
+  width: 26px;
+  height: 36px;
+  border-radius: 4px;
+  padding: 1px 2px;
+}
+
+.mb-seat-row .card.mini + .card.mini {
+  margin-left: -6px;
+}
+
+.mb-seat-row .card.mini .c-rank { font-size: 9.5px; }
+.mb-seat-row .card.mini .c-suit-sm { font-size: 8.5px; }
+.mb-seat-row .card.mini .c-center { font-size: 13px; }
+
+.mb-row-active {
+  background: rgba(229, 184, 92, 0.18) !important;
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 16px rgba(229, 184, 92, 0.35);
+  transform: scale(1.04);
+}
+
+.mb-row-flip .card {
+  animation: mbFlipIn 0.45s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+@keyframes mbFlipIn {
+  0% { opacity: 0; transform: rotateY(85deg) scale(0.88); }
+  100% { opacity: 1; transform: rotateY(0deg) scale(1); }
+}
+
+.mb-chi-delta {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.mb-chi-delta.pos { background: rgba(31, 184, 120, 0.26); color: #7effbe; }
+.mb-chi-delta.neg { background: rgba(224, 70, 80, 0.26); color: #ff8e96; }
+
 /* ==========================================================================
    BOTTOM ACTION DOCK (N8 / WPT SIGNATURE)
    ========================================================================== */
