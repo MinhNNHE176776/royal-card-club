@@ -3,76 +3,83 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ROYAL CLUB — Liêng • 3 Cây • Mậu Binh • Tiến Lên Nam/Bắc • Sâm Lốc</title>
-  <meta name="description" content="Sảnh chơi bài Việt Nam chuẩn luật chính thống: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam, Tiến Lên Miền Bắc, Sâm Lốc. Mỗi bộ môn có sẵn 2 phòng online." />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <title>ROYAL CLUB — X-Poker Style • Liêng • 3 Cây • Mậu Binh • Tiến Lên • Sâm Lốc</title>
+  <meta name="description" content="Sảnh bài chuẩn X-Poker UI/UX: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam, Tiến Lên Miền Bắc, Sâm Lốc. Mỗi bộ môn có sẵn 2 bàn online, Host cấp chip tự do." />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <!-- =====================================================================
-       LOBBY VIEW: 4 SEPARATE GAMES x 2 FIXED PUBLIC ROOMS EACH
+       X-POKER CLUB LOBBY VIEW
        ===================================================================== -->
   <section class="lobby-screen" id="lobbyScreen">
-    <header class="lobby-header">
-      <div class="brand-group">
+    <header class="xp-lobby-header">
+      <div class="xp-club-id">
         <div class="brand-mark">♠</div>
         <div class="brand-title">
           <h1>ROYAL CLUB</h1>
-          <span class="brand-sub">Sảnh Bài Chính Thống • N8 / WPT Global Style</span>
+          <span class="brand-sub">CLB ID: 88888 • 6 Bộ Môn Chính Thống</span>
         </div>
       </div>
 
-      <div class="lobby-player-bar">
-        <label for="lobbyPlayerName" class="lobby-name-label">Tên của bạn:</label>
-        <input type="text" id="lobbyPlayerName" class="host-input lobby-name-input" placeholder="Nhập tên hiển thị..." maxlength="16" />
+      <div class="xp-profile-bar">
+        <div class="xp-name-chip">
+          <span class="xp-name-ico">👤</span>
+          <input type="text" id="lobbyPlayerName" class="xp-name-input" placeholder="Nhập tên của bạn..." maxlength="16" />
+        </div>
         <button class="hud-btn" id="btnLobbyRules" title="Luật chơi chính thống">📖 <span class="btn-txt">Luật Chơi</span></button>
       </div>
     </header>
 
-    <div class="lobby-content">
-      <div class="lobby-intro">
-        <h2>Chọn Bộ Môn &amp; Phòng Chơi</h2>
-        <p>Mỗi bộ môn có sẵn <strong>2 phòng trống</strong>. Mọi người chọn cùng phòng sẽ tự động vào chung bàn — tối thiểu <strong>2 người</strong> và <strong>tất cả bấm Sẵn Sàng</strong> để bắt đầu!</p>
-      </div>
+    <!-- X-Poker Horizontal Game Filter Strip -->
+    <nav class="xp-filter-bar" id="lobbyFilterBar" aria-label="Lọc bộ môn">
+      <button class="xp-filter-pill active" data-filter="all">Tất Cả (12 Bàn)</button>
+      <button class="xp-filter-pill" data-filter="lieng">Liêng</button>
+      <button class="xp-filter-pill" data-filter="bacay">3 Cây</button>
+      <button class="xp-filter-pill" data-filter="maubinh">Mậu Binh</button>
+      <button class="xp-filter-pill" data-filter="tienlen">TL Miền Nam</button>
+      <button class="xp-filter-pill" data-filter="tienlenbac">TL Miền Bắc</button>
+      <button class="xp-filter-pill" data-filter="samloc">Sâm Lốc</button>
+    </nav>
 
-      <div class="lobby-games-grid" id="lobbyGamesGrid">
-        <!-- Rendered cleanly by app.js -->
+    <div class="lobby-content">
+      <div class="xp-table-list" id="lobbyGamesGrid">
+        <!-- X-Poker table cards rendered by app.js -->
       </div>
     </div>
   </section>
 
   <!-- =====================================================================
-       TABLE VIEW: ACTIVE ROOM (SHOWN WHEN INSIDE A ROOM)
+       X-POKER TABLE VIEW (ACTIVE ROOM)
        ===================================================================== -->
   <div class="app-shell" id="tableShell" style="display:none;">
-    <header class="top-hud">
-      <div class="brand-group">
-        <button class="hud-btn" id="btnLeaveToLobby" title="Rời phòng về Sảnh chọn bộ môn">
-          ← <span class="btn-txt">Sảnh Chờ</span>
+    <!-- Floating Minimal Corner HUD (X-Poker Style) -->
+    <header class="xp-table-hud">
+      <div class="xp-hud-left">
+        <button class="xp-float-btn" id="btnLeaveToLobby" title="Rời bàn về Sảnh CLB">
+          ← <span class="btn-txt">Sảnh</span>
         </button>
         <div class="room-active-pill" id="roomActivePill">
           <span class="online-dot"></span>
-          <strong id="roomTitleText">LIÊNG • PHÒNG 1</strong>
+          <strong id="roomTitleText">LIÊNG • P1</strong>
           <span class="room-stakes-sep">•</span>
           <span id="stakesBadge" class="tabular">Sàn 2K</span>
         </div>
       </div>
 
-      <div class="hud-actions">
-        <button class="hud-btn online-active" id="btnCopyRoomLink" title="Copy link mời trực tiếp vào đúng phòng này">
-          🔗 <span class="btn-txt">Link Phòng</span>
+      <div class="xp-hud-right">
+        <button class="xp-float-btn green" id="btnCopyRoomLink" title="Copy link mời vào đúng bàn này">
+          🔗 <span class="btn-txt">Mời</span>
         </button>
-        <button class="hud-btn" id="btnAddBot" title="Thêm 1 AI Bot vào ghế trống">
-          🤖 <span class="btn-txt">+ Bot</span>
+        <button class="xp-float-btn" id="btnAddBot" title="Thêm 1 AI Bot vào ghế trống">
+          🤖 <span class="btn-txt">+Bot</span>
         </button>
-        <button class="hud-btn gold" id="btnHostModal" title="Cấp chip & quản lý ghế">
-          💰 <span class="btn-txt">Cấp Chip</span>
+        <button class="xp-float-btn gold" id="btnHostModal" title="Quản lý Chip & Ghế (Host)">
+          💰 <span class="btn-txt">Chip</span>
         </button>
-        <button class="hud-btn" id="btnRulesModal" title="Luật chơi chính thống">
-          📖 <span class="btn-txt">Luật</span>
-        </button>
-        <button class="hud-btn icon-only" id="btnDeckToggle" title="Đổi màu bài: 4 màu X-Poker / 2 màu cổ điển">🃏</button>
-        <button class="hud-btn icon-only" id="btnThemeCycle" title="Đổi màu mặt bàn (Emerald / Crimson / Navy)">🎨</button>
-        <button class="hud-btn icon-only" id="btnSfxToggle" title="Bật / Tắt âm thanh">🔊</button>
+        <button class="xp-float-btn icon-only" id="btnRulesModal" title="Luật chơi">📖</button>
+        <button class="xp-float-btn icon-only" id="btnDeckToggle" title="Đổi bài 4 màu X-Poker / 2 màu">🃏</button>
+        <button class="xp-float-btn icon-only" id="btnThemeCycle" title="Đổi màu bàn">🎨</button>
+        <button class="xp-float-btn icon-only" id="btnSfxToggle" title="Bật/Tắt âm thanh">🔊</button>
       </div>
     </header>
 
@@ -81,8 +88,8 @@
       <div class="casino-table">
         <div class="table-felt">
           <div class="table-watermark">
-            <div class="wm-main" id="wmMain">LIÊNG • PHÒNG 1</div>
-            <div class="wm-sub">ROYAL CLUB • OFFICIAL RULES</div>
+            <div class="wm-main" id="wmMain">ROYAL CLUB</div>
+            <div class="wm-sub">X-POKER EDITION • OFFICIAL RULES</div>
           </div>
 
           <div class="table-center">
@@ -92,21 +99,34 @@
               <span class="pot-value tabular" id="potValue">0</span>
             </div>
             <div class="center-cards-zone" id="centerCardsZone"></div>
-            <div class="center-banner" id="centerBanner">Đang kết nối phòng...</div>
+            <div class="center-banner" id="centerBanner">Đang kết nối bàn...</div>
           </div>
         </div>
 
-        <!-- 6-SEAT PODS -->
+        <!-- SEAT PODS -->
         <div id="seatsLayer"></div>
-        <!-- GPU ANIMATION LAYER (DEAL / COLLECT / CHIPS / FLOATING PAYOUTS) -->
+        <!-- GPU ANIMATION LAYER (DEAL / COLLECT / CHIPS / PAYOUTS / EMOJIS) -->
         <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
+      </div>
+
+      <!-- X-Poker Floating Emoji Reaction Bar (Bottom-Left) -->
+      <div class="xp-react-wrap" id="xpReactWrap">
+        <button class="xp-float-btn icon-only" id="btnReactToggle" title="Gửi biểu cảm nhanh">😊</button>
+        <div class="xp-react-tray" id="xpReactTray">
+          <button class="xp-react-item" data-emoji="👍">👍</button>
+          <button class="xp-react-item" data-emoji="😂">😂</button>
+          <button class="xp-react-item" data-emoji="🔥">🔥</button>
+          <button class="xp-react-item" data-emoji="😱">😱</button>
+          <button class="xp-react-item" data-emoji="👏">👏</button>
+          <button class="xp-react-item" data-emoji="💸">💸</button>
+        </div>
       </div>
     </main>
 
-    <!-- HERO 13-CARD OVERLAY (TIẾN LÊN / MẬU BINH) -->
+    <!-- HERO 13/10-CARD OVERLAY (TIẾN LÊN / SÂM LỐC / MẬU BINH) -->
     <section class="hero-hand-tray" id="heroTray"></section>
 
-    <!-- BOTTOM ACTION DOCK -->
+    <!-- X-POKER BOTTOM ACTION DOCK -->
     <footer class="action-dock">
       <div class="dock-left" id="dockLeft"></div>
       <div class="dock-controls" id="dockControls"></div>
@@ -114,10 +134,10 @@
   </div>
 
   <!-- DIRECT INVITE JOIN MODAL (when opened via ?room=maubinh-1) -->
-  <div class="modal-backdrop" id="inviteModal" role="dialog" aria-modal="true" aria-label="Vào phòng từ link mời">
+  <div class="modal-backdrop" id="inviteModal" role="dialog" aria-modal="true" aria-label="Vào bàn từ link mời">
     <div class="modal-panel" style="width:min(460px,94vw);">
       <div class="modal-header">
-        <h2 id="inviteModalTitle">🔗 VÀO PHÒNG CHƠI</h2>
+        <h2 id="inviteModalTitle">🔗 VÀO BÀN CHƠI</h2>
         <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body" id="inviteModalBody"></div>
@@ -128,7 +148,7 @@
   <div class="modal-backdrop" id="hostModal" role="dialog" aria-modal="true" aria-label="Quản lý Chip và Bàn">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>💰 CẤP CHIP & QUẢN LÝ BÀN</h2>
+        <h2>💰 CẤP CHIP & QUẢN LÝ BÀN (HOST)</h2>
         <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body" id="hostModalBody"></div>
@@ -180,7 +200,7 @@
           <h3>5. TIẾN LÊN MIỀN BẮC (Bộ 52 lá • Tối đa 4 người • Đồng Chất / Đồng Màu)</h3>
           <ul>
             <li><strong>Luật Đồng Chất / Đồng Màu:</strong> <strong>Rác</strong> phải chặt <strong>cùng chất</strong> (trừ cây 2 chặt được mọi rác); <strong>Đôi</strong> phải <strong>cùng màu</strong> (Đỏ-Đỏ hoặc Đen-Đen) và chặt cùng màu (trừ Đôi 2); <strong>Sảnh</strong> phải <strong>cùng chất</strong> và chặt cùng chất; <strong>Sám</strong> chặt cùng bộ 3 chất.</li>
-            <li><strong>Chặt Heo:</strong> <strong>Tứ Quý</strong> chặt được 1 cây 2, Đôi 2, hoặc Tứ Quý nhỏ hơn (không có đôi thông).</li>
+            <li><strong>Chặt Heo:</strong> <strong>Tứ Quý</strong> chặt được 1 cây 2, Đôi 2, hoặc Tứ Quý nhỏ hơn.</li>
           </ul>
         </div>
         <div class="rules-section">
@@ -199,8 +219,8 @@
   <div class="toast-stack" id="toastStack"></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="rules.js?v=11"></script>
-  <script src="net.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="rules.js?v=12"></script>
+  <script src="net.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
