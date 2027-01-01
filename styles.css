@@ -393,10 +393,10 @@ html, body {
 .seat-5 { bottom: 16%; right: -24px; }
 
 /* 4-Seat Symmetric Coordinates (Mậu Binh & Tiến Lên) */
-.seat-4p-0 { bottom: -26px; left: 50%; transform: translateX(-50%); z-index: 26; }
-.seat-4p-1 { top: 50%; left: -30px; transform: translateY(-50%); }
-.seat-4p-2 { top: -30px; left: 50%; transform: translateX(-50%); }
-.seat-4p-3 { top: 50%; right: -30px; transform: translateY(-50%); }
+.seat-4p-0 { bottom: -18px; left: 50%; transform: translateX(-50%); z-index: 26; }
+.seat-4p-1 { top: 50%; left: -24px; transform: translateY(-50%); }
+.seat-4p-2 { top: 6px; left: 50%; transform: translateX(-50%); }
+.seat-4p-3 { top: 50%; right: -24px; transform: translateY(-50%); }
 
 /* 5-Seat Symmetric Coordinates (Sâm Lốc) */
 .seat-5p-0 { bottom: -26px; left: 50%; transform: translateX(-50%); z-index: 26; }
@@ -1981,4 +1981,204 @@ body.deck-2color .card.suit-D {
   .hero-hand-tray { padding: 4px 6px; }
   .action-dock { gap: 6px; padding: 6px 8px; }
   .action-dock .btn { padding: 7px 10px; font-size: 12px; }
+}
+
+/* ==========================================================================
+   MẬU BINH FULL-WIDTH 4-PLAYER SHOWDOWN ARENA (NO WASTED SIDE SPACE)
+   ========================================================================== */
+body.mb-full-arena .table-stage {
+  padding: 8px 16px 8px;
+}
+
+body.mb-full-arena .casino-table {
+  width: min(1460px, 97vw);
+  height: 100%;
+  max-height: 680px;
+  border-radius: 28px;
+  padding: 12px;
+}
+
+body.mb-full-arena .table-felt {
+  border-radius: 20px;
+  justify-content: center;
+  padding: 10px 14px;
+}
+
+body.mb-full-arena .table-felt::before {
+  inset: 8px;
+  border-radius: 14px;
+}
+
+body.mb-full-arena .table-center {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  justify-content: center;
+  gap: 10px;
+}
+
+body.mb-full-arena .center-cards-zone {
+  width: 100%;
+  padding: 0;
+}
+
+body.mb-full-arena #seatsLayer,
+body.mb-full-arena .hero-hand-tray {
+  display: none !important;
+}
+
+.mb-full-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.mb-player-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(10, 15, 24, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mb-player-box.is-hero {
+  border-color: var(--border-gold);
+  background: linear-gradient(180deg, rgba(22, 30, 44, 0.95) 0%, rgba(11, 16, 25, 0.95) 100%);
+  box-shadow: 0 0 0 1px rgba(229, 184, 92, 0.35), 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.mb-player-box.is-winner {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 1.5px rgba(31, 184, 120, 0.5), 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.mb-pbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mb-pbox-user {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mb-pbox-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.mb-pbox-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mb-pbox-chips {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.mb-pbox-chi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+}
+
+.mb-pbox-chi.mb-row-active {
+  border-color: var(--gold);
+  background: rgba(229, 184, 92, 0.16);
+  box-shadow: 0 0 14px rgba(229, 184, 92, 0.32);
+}
+
+.mb-pbox-chi-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.mb-pbox-chi-rank {
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.mb-pbox-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.mb-pbox-cards .card {
+  width: 44px;
+  height: 62px;
+  border-radius: 6px;
+  padding: 3px 4px;
+  margin-left: 0 !important;
+}
+
+.mb-pbox-cards .card .c-rank { font-size: 13px; }
+.mb-pbox-cards .card .c-suit-sm { font-size: 10.5px; }
+.mb-pbox-cards .card .c-center { font-size: 20px; }
+
+.mb-pbox-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+@media (max-width: 1240px) {
+  .mb-full-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mb-pbox-cards .card {
+    width: 38px;
+    height: 54px;
+  }
+}
+
+@media (max-width: 640px) {
+  body.mb-full-arena .casino-table {
+    max-height: none;
+    overflow-y: auto;
+  }
+  .mb-full-grid {
+    grid-template-columns: 1fr;
+  }
 }
