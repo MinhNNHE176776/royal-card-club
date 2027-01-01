@@ -8,7 +8,7 @@
 
   const R = window.CardRules;
   const Net = window.CardNet;
-  const STORAGE_KEY = 'royal_club_vn_state_v2';
+  const STORAGE_KEY = 'royal_club_vn_state_v3';
 
   // =========================================================================
   // WEB AUDIO SYNTHESIZED CASINO SFX
@@ -87,11 +87,11 @@
   function defaultSeats() {
     return [
       { id: 0, name: 'Bạn (Host)', chips: 200000, active: true, isBot: false, isRemote: false, peerId: null, avatar: 'B', color: AVATAR_COLORS[0] },
-      { id: 1, name: 'Minh Khôi', chips: 200000, active: true, isBot: true, isRemote: false, peerId: null, avatar: 'MK', color: AVATAR_COLORS[1] },
-      { id: 2, name: 'Hoàng Yến', chips: 200000, active: true, isBot: true, isRemote: false, peerId: null, avatar: 'HY', color: AVATAR_COLORS[2] },
-      { id: 3, name: 'Quốc Bảo', chips: 200000, active: true, isBot: true, isRemote: false, peerId: null, avatar: 'QB', color: AVATAR_COLORS[3] },
-      { id: 4, name: 'Tuấn Kiệt', chips: 200000, active: true, isBot: true, isRemote: false, peerId: null, avatar: 'TK', color: AVATAR_COLORS[4] },
-      { id: 5, name: 'Thảo Nhi', chips: 200000, active: true, isBot: true, isRemote: false, peerId: null, avatar: 'TN', color: AVATAR_COLORS[5] }
+      { id: 1, name: 'Bot Minh Khôi', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'MK', color: AVATAR_COLORS[1] },
+      { id: 2, name: 'Bot Hoàng Yến', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'HY', color: AVATAR_COLORS[2] },
+      { id: 3, name: 'Bot Quốc Bảo', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'QB', color: AVATAR_COLORS[3] },
+      { id: 4, name: 'Bot Tuấn Kiệt', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'TK', color: AVATAR_COLORS[4] },
+      { id: 5, name: 'Bot Thảo Nhi', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'TN', color: AVATAR_COLORS[5] }
     ];
   }
 
@@ -1007,14 +1007,15 @@
     const mySeat = state.seats[me];
 
     if (!rd || rd.phase === 'showdown') {
+      const activeCount = state.seats.filter(s => s.active).length;
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
           <span class="hero-strength-label">Chip của bạn: ${fmtChips(mySeat ? mySeat.chips : 0)}</span>
-          <span class="hero-hint-sub">${isGuest() ? `Phòng #${Net.roomCode} • Đang chờ Host chia ván mới` : `Cược sàn ${fmtChips(state.baseBet)} • Bấm vào ghế bất kỳ để cấp chip`}</span>
+          <span class="hero-hint-sub">${isGuest() ? `Phòng #${Net.roomCode} • Đang chờ Host chia ván mới` : (activeCount < 2 ? 'Đang có 1/6 người • Gửi link mời bạn bè hoặc bấm "+ Thêm Bot"' : `Bàn ${activeCount}/6 người • Sàn ${fmtChips(state.baseBet)}`)}</span>
         </div>`;
       ctrlEl.innerHTML = isGuest()
         ? `<span class="hero-hint-sub">⏳ Chờ Host bắt đầu ván tiếp theo...</span>`
-        : `<button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button><button class="btn btn-primary" id="btnNewHand">▶ Bắt Đầu Ván Mới</button>`;
+        : `<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Thêm Bot</button><button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button><button class="btn btn-primary" id="btnNewHand" ${activeCount < 2 ? 'disabled' : ''}>▶ Bắt Đầu Ván Mới</button>`;
       return;
     }
 
@@ -1139,6 +1140,8 @@
     });
     const hostBtn = document.getElementById('btnHostModal');
     if (hostBtn) hostBtn.style.display = isGuest() ? 'none' : 'inline-flex';
+    const addBotBtn = document.getElementById('btnAddBot');
+    if (addBotBtn) addBotBtn.style.display = isGuest() ? 'none' : 'inline-flex';
   }
 
   function renderAll(shouldBroadcast = true) {
@@ -1322,8 +1325,11 @@
           </div>
         `).join('')}
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-secondary);">
-        <span>* Mọi thay đổi chip đồng bộ trực tiếp tới tất cả người chơi trong phòng Online.</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" id="btnAddBotModal">🤖 + Thêm 1 Bot</button>
+          <button class="btn btn-fold btn-sm" id="btnRemoveAllBots">Xóa hết Bot</button>
+        </div>
         <button class="btn btn-primary btn-sm" id="btnCloseHostDone">Xong</button>
       </div>`;
   }
@@ -1331,6 +1337,51 @@
   // =========================================================================
   // DISPATCH & NETWORK CALLBACKS
   // =========================================================================
+  function addOneBot() {
+    if (isGuest()) return;
+    const empty = state.seats.find(s => s.id > 0 && !s.active);
+    if (!empty) {
+      showToast('Bàn đã đủ 6/6 ghế! Không thể thêm Bot.');
+      SFX.error();
+      return;
+    }
+    const def = defaultSeats()[empty.id];
+    empty.active = true;
+    empty.isBot = true;
+    empty.isRemote = false;
+    empty.peerId = null;
+    empty.name = def.name;
+    empty.avatar = def.avatar;
+    if (empty.chips < state.baseBet) empty.chips = 200000;
+    SFX.chip();
+    savePersisted();
+    showToast(`🤖 Đã thêm ${empty.name} vào Ghế ${empty.id + 1}`);
+    renderAll();
+    if (document.getElementById('hostModal').classList.contains('open')) renderHostModal(empty.id);
+  }
+
+  function removeAllBots() {
+    if (isGuest()) return;
+    let removed = 0;
+    state.seats.forEach(s => {
+      if (s.id > 0 && s.active && s.isBot && !s.isRemote) {
+        s.active = false;
+        s.isBot = false;
+        removed++;
+      }
+    });
+    if (removed > 0) {
+      clearTimers();
+      state.round = null;
+      savePersisted();
+      renderAll();
+      showToast(`Đã xóa ${removed} Bot khỏi bàn.`);
+      if (document.getElementById('hostModal').classList.contains('open')) renderHostModal();
+    } else {
+      showToast('Hiện không có Bot nào trên bàn.');
+    }
+  }
+
   function startNewHand() {
     if (isGuest()) return;
     if (state.game === 'lieng') LiengEngine.startHand();
@@ -1346,7 +1397,7 @@
     state.round = null;
     savePersisted();
     renderAll();
-    startNewHand();
+    if (state.seats.filter(s => s.active).length >= 2) startNewHand();
   }
 
   function setupNetwork() {
@@ -1397,18 +1448,18 @@
       onHostGuestLeft(seatId, guestName) {
         const s = state.seats[seatId];
         if (s) {
+          s.active = false;
           s.isRemote = false;
           s.peerId = null;
-          s.isBot = true;
-          s.name = `${guestName} (Bot)`;
+          s.isBot = false;
         }
-        showToast(`⚠️ ${guestName} đã rời phòng (chuyển sang AI Bot thay thế)`);
+        showToast(`⚠️ ${guestName} đã rời phòng (Ghế ${seatId + 1} trống)`);
+        if (state.round && state.round.players && state.round.players[seatId]) {
+          // Safely fold/pass if they left mid-hand
+          if (state.game === 'lieng' && state.round.turnIdx === seatId) LiengEngine.act(seatId, 'fold');
+          else if (state.game === 'tienlen' && state.round.turnIdx === seatId) TienLenEngine.passTurn(seatId);
+        }
         renderAll();
-        // Resume bot turn if it was their turn
-        if (state.round && state.round.turnIdx === seatId) {
-          if (state.game === 'lieng') LiengEngine.checkBotTurn();
-          if (state.game === 'tienlen') TienLenEngine.checkBotTurn();
-        }
       },
       onHostGuestAction(seatId, msg) {
         if (!msg || !msg.type) return;
@@ -1440,6 +1491,7 @@
       btn.addEventListener('click', () => switchGame(btn.dataset.game));
     });
     document.getElementById('btnOnlineModal').addEventListener('click', () => openOnlineModal());
+    document.getElementById('btnAddBot').addEventListener('click', () => addOneBot());
     document.getElementById('btnHostModal').addEventListener('click', () => openHostModal(null));
     document.getElementById('btnRulesModal').addEventListener('click', () => document.getElementById('rulesModal').classList.add('open'));
     document.getElementById('btnThemeCycle').addEventListener('click', () => {
@@ -1475,6 +1527,7 @@
       const t = e.target.closest('button'); if (!t) return;
       const me = mySeatId();
       if (t.id === 'btnNewHand') startNewHand();
+      else if (t.id === 'btnAddBotDock') addOneBot();
       else if (t.id === 'btnOpenHostDock') openHostModal(null);
       else if (t.id === 'btnLiengFold') LiengEngine.act(me, 'fold');
       else if (t.id === 'btnLiengCall') {
@@ -1548,6 +1601,8 @@
     document.getElementById('hostModalBody').addEventListener('click', (e) => {
       const btn = e.target.closest('button'); if (!btn) return;
       if (btn.id === 'btnCloseHostDone') { document.getElementById('hostModal').classList.remove('open'); return; }
+      if (btn.id === 'btnAddBotModal') { addOneBot(); return; }
+      if (btn.id === 'btnRemoveAllBots') { removeAllBots(); return; }
       if (btn.dataset.addChip !== undefined) {
         const id = Number(btn.dataset.addChip);
         state.seats[id].chips = Math.max(0, state.seats[id].chips + Number(btn.dataset.amt));
@@ -1597,7 +1652,7 @@
     if (urlRoom) {
       openOnlineModal(urlRoom);
     } else {
-      startNewHand();
+      if (state.seats.filter(s => s.active).length >= 2) startNewHand();
       // Auto-create an online room immediately so Host can share the invite link in 1 click!
       if (Net && Net.isAvailable()) {
         Net.createRoom(state.seats[0].name);
