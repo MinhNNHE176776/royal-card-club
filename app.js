@@ -291,8 +291,31 @@
       <rect x="20" y="7" width="21" height="29" rx="3.5" transform="rotate(10 30 21)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.8"/>
       <text x="31" y="22" text-anchor="middle" fill="#c92632" font-size="12" font-weight="900" font-family="sans-serif" transform="rotate(10 31 22)">2♥</text>
       <path d="M29 33l3-5 3 5h-6z" fill="#e5b85c"/>
+    </svg>`,
+    tienlenbac: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="6" y="12" width="19" height="27" rx="3.5" transform="rotate(-12 15 25)" fill="#fcfbf8" stroke="#c92632" stroke-width="1.6"/>
+      <text x="14" y="26" text-anchor="middle" fill="#c92632" font-size="10.5" font-weight="900" font-family="sans-serif" transform="rotate(-12 14 26)">A♥</text>
+      <rect x="21" y="8" width="20" height="28" rx="3.5" transform="rotate(10 31 22)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.8"/>
+      <text x="32" y="23" text-anchor="middle" fill="#c92632" font-size="11" font-weight="900" font-family="sans-serif" transform="rotate(10 32 23)">2♥</text>
+      <circle cx="24" cy="38" r="6.5" fill="#c92632" stroke="#fff4d2" stroke-width="1.4"/>
+      <text x="24" y="41" text-anchor="middle" fill="#fff" font-size="8" font-weight="900" font-family="sans-serif">B</text>
+    </svg>`,
+    samloc: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="8" y="10" width="18" height="26" rx="3" transform="rotate(-14 17 23)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.5"/>
+      <rect x="21" y="9" width="18" height="26" rx="3" transform="rotate(14 30 22)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.5"/>
+      <path d="M27 6L17 24h7l-3 18 12-20h-7l1-16z" fill="#f0b93c" stroke="#181207" stroke-width="1.3" stroke-linejoin="round"/>
     </svg>`
   };
+
+  function isClimbingGame(g) {
+    return g === 'tienlen' || g === 'tienlenbac' || g === 'samloc';
+  }
+
+  function climbingRules(g) {
+    if (g === 'tienlenbac') return R.TienLenBacRules;
+    if (g === 'samloc') return R.SamLocRules;
+    return R.TienLenRules;
+  }
 
   const GAME_CATALOG = [
     {
@@ -321,10 +344,26 @@
     },
     {
       key: 'tienlen', name: 'TIẾN LÊN MIỀN NAM', icon: '♥', iconSvg: GAME_ICONS.tienlen, max: 4,
-      desc: '13 lá • 3♠ đi trước • Chặt Heo & Hàng',
+      desc: '13 lá • 3♠ đi trước • Chặt Heo & Đôi Thông',
       rooms: [
         { key: 'tienlen-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
         { key: 'tienlen-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+      ]
+    },
+    {
+      key: 'tienlenbac', name: 'TIẾN LÊN MIỀN BẮC', icon: '♥', iconSvg: GAME_ICONS.tienlenbac, max: 4,
+      desc: '13 lá • Đồng Chất / Đồng Màu • Tứ Quý chặt 2',
+      rooms: [
+        { key: 'tienlenbac-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
+        { key: 'tienlenbac-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+      ]
+    },
+    {
+      key: 'samloc', name: 'SÂM LỐC', icon: '⚡', iconSvg: GAME_ICONS.samloc, max: 5,
+      desc: '10 lá • Không phân biệt chất • Báo Sâm & A-2-3',
+      rooms: [
+        { key: 'samloc-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
+        { key: 'samloc-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
       ]
     }
   ];
@@ -463,7 +502,7 @@
             chi2: reveal ? p.chi2 : [],
             chi3: reveal ? p.chi3 : []
           };
-        } else if (rd.game === 'tienlen') {
+        } else if (isClimbingGame(rd.game)) {
           safePlayers[sid] = {
             seatId: p.seatId,
             passed: p.passed,
@@ -486,6 +525,8 @@
         turnIdx: rd.turnIdx,
         chuongId: rd.chuongId,
         mustInclude3S: rd.mustInclude3S,
+        baoSamId: rd.baoSamId,
+        canBaoSam: rd.canBaoSam,
         tableCombo: rd.tableCombo,
         tableOwnerId: rd.tableOwnerId,
         winners: rd.winners || [],
@@ -535,7 +576,7 @@
     if (newHand) {
       state.localSelectedTl.clear();
       state.localSelectedMb = null;
-    } else if (state.round && state.round.game === 'tienlen') {
+    } else if (state.round && isClimbingGame(state.round.game)) {
       const myP = state.round.players && state.round.players[mySeatId()];
       if (myP && myP.cards) {
         const valid = new Set(myP.cards.filter(Boolean).map(c => c.id));
@@ -551,7 +592,6 @@
       setTimeout(() => FX.dealCards(state.round.order, perSeat), prevRound ? 180 : 30);
     }
     if (state.round && prevRound && state.round.game === prevRound.game) {
-      // Chip bets in Liêng / 3 Cây
       if (state.round.game === 'lieng' && state.round.pot > (prevRound.pot || 0)) {
         state.round.order.forEach(sid => {
           const curB = state.round.players[sid]?.bet || 0;
@@ -559,8 +599,7 @@
           if (curB > oldB) { FX.betChip(sid, curB - oldB); SFX.chip(); }
         });
       }
-      // Tiến Lên played cards
-      if (state.round.game === 'tienlen' && state.round.tableCombo && (!prevRound.tableCombo || prevRound.tableOwnerId !== state.round.tableOwnerId || prevRound.tableCombo.highVal !== state.round.tableCombo.highVal)) {
+      if (isClimbingGame(state.round.game) && state.round.tableCombo && (!prevRound.tableCombo || prevRound.tableOwnerId !== state.round.tableOwnerId || prevRound.tableCombo.label !== state.round.tableCombo.label)) {
         FX.playCards(state.round.tableOwnerId, state.round.tableCombo.cards.length);
         SFX.card();
       }
@@ -1004,40 +1043,97 @@
   };
 
   // =========================================================================
-  // GAME 4: TIẾN LÊN MIỀN NAM ENGINE
+  // GAME 4/5/6: CLIMBING ENGINE (TIẾN LÊN MIỀN NAM • TIẾN LÊN MIỀN BẮC • SÂM LỐC)
   // =========================================================================
   const TienLenEngine = {
     lastWinnerId: null,
     startHand() {
       if (isGuest()) return;
       clearTimers();
+      const g = state.game;
+      const rules = climbingRules(g);
+      const isSam = g === 'samloc';
+      const maxPlayers = isSam ? 5 : 4;
+      const cardsPerHand = isSam ? 10 : 13;
+
       const prevOrder = state.round && state.round.order ? state.round.order.slice() : null;
       const eligible = state.seats.filter(s => s.active && s.chips >= state.baseBet);
-      if (eligible.length < 2) { showToast('Cần ít nhất 2 người đủ chip để chơi Tiến Lên!'); state.round = null; renderAll(); return; }
+      if (eligible.length < 2) { showToast('Cần ít nhất 2 người đủ chip để bắt đầu!'); state.round = null; renderAll(); return; }
       state.handNumber++;
-      const activeList = eligible.slice(0, 4), deck = R.shuffle(R.createDeck52()), players = {};
+      const activeList = eligible.slice(0, maxPlayers), deck = R.shuffle(R.createDeck52()), players = {};
       let holder3S = null;
+      let lowestSamCard = null;
+      let lowestSamSeat = activeList[0].id;
+
       activeList.forEach(seat => {
-        const cards = R.TienLenRules.sortHand(deck.splice(0, 13));
-        if (cards.some(c => c.rank === 3 && c.suit === 'S')) holder3S = seat.id;
-        players[seat.id] = { seatId: seat.id, cards, passed: false, tag: '13 lá', tagClass: 'tag-info' };
+        const cards = rules.sortHand(deck.splice(0, cardsPerHand));
+        if (!isSam && cards.some(c => c.rank === 3 && c.suit === 'S')) holder3S = seat.id;
+        if (isSam && cards.length) {
+          const c0 = cards[0];
+          const val = R.SamLocRules.samRank(c0.rank) * 10 + (c0.suit === 'S' ? 0 : c0.suit === 'C' ? 1 : c0.suit === 'D' ? 2 : 3);
+          if (lowestSamCard === null || val < lowestSamCard) {
+            lowestSamCard = val;
+            lowestSamSeat = seat.id;
+          }
+        }
+        players[seat.id] = { seatId: seat.id, cards, passed: false, tag: `${cardsPerHand} lá`, tagClass: 'tag-info' };
       });
+
       let firstId = activeList[0].id, mustInclude3S = false;
-      if (this.lastWinnerId !== null && players[this.lastWinnerId]) firstId = this.lastWinnerId;
-      else if (holder3S !== null) { firstId = holder3S; mustInclude3S = true; }
+      if (this.lastWinnerId !== null && players[this.lastWinnerId]) {
+        firstId = this.lastWinnerId;
+      } else if (!isSam && holder3S !== null) {
+        firstId = holder3S;
+        mustInclude3S = true;
+      } else if (isSam) {
+        firstId = lowestSamSeat;
+      }
+
       state.localSelectedTl.clear();
       state.round = {
-        game: 'tienlen', phase: 'playing', order: activeList.map(s => s.id), players, turnIdx: firstId, mustInclude3S,
+        game: g, phase: 'playing', order: activeList.map(s => s.id), players, turnIdx: firstId, mustInclude3S,
+        baoSamId: null,
+        canBaoSam: isSam,
         tableCombo: null, tableOwnerId: null, winners: [],
-        banner: mustInclude3S ? `${state.seats[firstId].name} cầm 3♠ đi trước!` : `${state.seats[firstId].name} đi trước!`
+        banner: mustInclude3S
+          ? `${state.seats[firstId].name} cầm 3♠ đi trước!`
+          : (isSam ? `Sâm Lốc • ${state.seats[firstId].name} đi trước (có thể bấm ⚡ Báo Sâm)!` : `${state.seats[firstId].name} đi trước!`)
       };
-      for (const id of state.round.order) {
-        const iw = R.TienLenRules.checkInstantWin(players[id].cards);
-        if (iw) { this.finishInstantWin(id, iw); return; }
+
+      if (typeof rules.checkInstantWin === 'function') {
+        for (const id of state.round.order) {
+          const iw = rules.checkInstantWin(players[id].cards);
+          if (iw) { this.finishInstantWin(id, iw); return; }
+        }
       }
+
+      state.animBusy = true;
       renderAll();
       if (prevOrder) FX.collectCards(prevOrder);
-      setTimeout(() => FX.dealCards(state.round.order, 4), prevOrder ? 180 : 30);
+      const dealStart = prevOrder ? 620 : 100;
+      schedule(() => FX.dealCards(state.round.order, 3), dealStart);
+      schedule(() => {
+        state.animBusy = false;
+        this.checkBotTurn();
+      }, dealStart + 950);
+    },
+
+    declareBaoSam(seatId) {
+      if (isGuest()) { Net.sendToHost({ type: 'SAM_BAO' }); return; }
+      const rd = state.round;
+      if (!rd || rd.game !== 'samloc' || rd.phase !== 'playing' || !rd.canBaoSam || rd.baoSamId !== null) return;
+      rd.baoSamId = seatId;
+      rd.canBaoSam = false;
+      rd.turnIdx = seatId;
+      rd.tableCombo = null;
+      rd.players[seatId].tag = '⚡ BÁO SÂM!';
+      rd.players[seatId].tagClass = 'tag-allin';
+      const msg = `⚡ ${state.seats[seatId].name} BÁO SÂM! Nếu về nhất không bị chặn → Ăn 20x mỗi nhà!`;
+      rd.banner = msg;
+      showToast(msg);
+      Net.broadcastToast(msg);
+      SFX.win();
+      renderAll();
       this.checkBotTurn();
     },
 
@@ -1051,10 +1147,11 @@
     hintLocal() {
       const rd = state.round, sid = mySeatId();
       if (!rd || rd.phase !== 'playing' || rd.turnIdx !== sid) return;
+      const rules = climbingRules(rd.game);
       const myCards = (rd.players[sid]?.cards || []).filter(Boolean);
-      const plays = R.TienLenRules.findValidPlays(myCards, rd.tableCombo, rd.mustInclude3S);
+      const plays = rules.findValidPlays(myCards, rd.tableCombo, rd.mustInclude3S);
       if (!plays.length) { showToast('Không có bài chặn được — hãy Bỏ lượt!'); SFX.error(); return; }
-      plays.sort((a, b) => a.highVal - b.highVal);
+      plays.sort((a, b) => (a.highVal ?? a.highRank) - (b.highVal ?? b.highRank));
       state.localSelectedTl = new Set(plays[0].cards.map(c => c.id));
       SFX.card(); renderAll(false);
     },
@@ -1062,13 +1159,24 @@
     playSelectedLocal() {
       const rd = state.round, sid = mySeatId();
       if (!rd || rd.phase !== 'playing' || rd.turnIdx !== sid) return;
+      const rules = climbingRules(rd.game);
       const hand = (rd.players[sid]?.cards || []).filter(Boolean);
       const chosen = hand.filter(c => state.localSelectedTl.has(c.id));
       if (!chosen.length) { showToast('Chọn lá bài muốn đánh!'); SFX.error(); return; }
-      const combo = R.TienLenRules.identifyCombo(chosen);
-      if (!combo) { showToast('Bộ bài không hợp lệ theo luật Tiến Lên Miền Nam!'); SFX.error(); return; }
+      const combo = rules.identifyCombo(chosen);
+      if (!combo) {
+        const hint = rd.game === 'tienlenbac'
+          ? 'Bộ bài không hợp lệ (TLMB: Đôi phải đồng màu, Sảnh phải đồng chất)!'
+          : (rd.game === 'samloc' ? 'Bộ bài không hợp lệ theo luật Sâm Lốc!' : 'Bộ bài không hợp lệ theo luật Tiến Lên Miền Nam!');
+        showToast(hint); SFX.error(); return;
+      }
       if (rd.mustInclude3S && !chosen.some(c => c.rank === 3 && c.suit === 'S')) { showToast('Ván đầu tiên phải đánh kèm lá 3♠!'); SFX.error(); return; }
-      if (!R.TienLenRules.canBeat(combo, rd.tableCombo)) { showToast('Bộ bài không đủ lớn để chặn bài trên bàn!'); SFX.error(); return; }
+      if (!rules.canBeat(combo, rd.tableCombo)) {
+        const hint = rd.game === 'tienlenbac'
+          ? 'Chưa chặn được (TLMB cần đồng chất với Rác/Sảnh, đồng màu với Đôi)!'
+          : (rd.game === 'samloc' ? 'Sâm Lốc cần lá/bộ có giá trị LỚN HƠN hẳn (không so chất)!' : 'Bộ bài không đủ lớn để chặn bài trên bàn!');
+        showToast(hint); SFX.error(); return;
+      }
       state.localSelectedTl.clear();
       if (isGuest()) {
         Net.sendToHost({ type: 'TL_PLAY', cardIds: chosen.map(c => c.id) });
@@ -1079,20 +1187,38 @@
 
     handleRemotePlay(seatId, cardIds) {
       const rd = state.round; if (!rd || rd.phase !== 'playing' || rd.turnIdx !== seatId) return;
+      const rules = climbingRules(rd.game);
       const idSet = new Set(cardIds || []);
       const chosen = rd.players[seatId].cards.filter(c => idSet.has(c.id));
-      const combo = R.TienLenRules.identifyCombo(chosen);
+      const combo = rules.identifyCombo(chosen);
       if (!combo) return;
       if (rd.mustInclude3S && !chosen.some(c => c.rank === 3 && c.suit === 'S')) return;
-      if (!R.TienLenRules.canBeat(combo, rd.tableCombo)) return;
+      if (!rules.canBeat(combo, rd.tableCombo)) return;
       this.executePlay(seatId, combo);
     },
 
     executePlay(seatId, combo) {
       if (state.animBusy) return;
       state.animBusy = true;
-      const rd = state.round, p = rd.players[seatId];
-      const cut = R.TienLenRules.isCutPlay(combo, rd.tableCombo);
+      const rd = state.round, p = rd.players[seatId], rules = climbingRules(rd.game);
+      rd.canBaoSam = false;
+
+      // Sâm Lốc: If someone blocks the Báo Sâm player -> Đền Sâm immediately!
+      if (rd.game === 'samloc' && rd.baoSamId !== null && seatId !== rd.baoSamId) {
+        const playedIds = new Set(combo.cards.map(c => c.id));
+        p.cards = p.cards.filter(c => !playedIds.has(c.id));
+        rd.tableCombo = combo; rd.tableOwnerId = seatId;
+        FX.playCards(seatId, combo.cards.length);
+        SFX.card();
+        renderAll();
+        schedule(() => {
+          state.animBusy = false;
+          this.finishDenSam(rd.baoSamId, seatId);
+        }, 900);
+        return;
+      }
+
+      const cut = rules.isCutPlay(combo, rd.tableCombo);
       if (cut && rd.tableOwnerId !== null && rd.tableOwnerId !== seatId) {
         const victim = state.seats[rd.tableOwnerId], bonus = Math.min(victim.chips, cut.mult * state.baseBet);
         victim.chips -= bonus; state.seats[seatId].chips += bonus;
@@ -1101,19 +1227,50 @@
         FX.awardWin(seatId, bonus);
         FX.floatAmount(rd.tableOwnerId, -bonus);
       }
+
       const playedIds = new Set(combo.cards.map(c => c.id));
       p.cards = p.cards.filter(c => !playedIds.has(c.id));
       rd.tableCombo = combo; rd.tableOwnerId = seatId; rd.mustInclude3S = false;
-      p.tag = combo.label; p.tagClass = 'tag-raise'; SFX.card();
+      if (rd.game === 'samloc' && p.cards.length === 1) {
+        p.tag = '⚠️ BÁO 1 LÁ!';
+        p.tagClass = 'tag-allin';
+        const bMsg = `⚠️ ${state.seats[seatId].name} BÁO 1 LÁ!`;
+        showToast(bMsg); Net.broadcastToast(bMsg);
+      } else {
+        p.tag = combo.label; p.tagClass = 'tag-raise';
+      }
+      SFX.card();
       FX.playCards(seatId, combo.cards.length);
       renderAll();
 
       schedule(() => {
         state.animBusy = false;
         if (!state.round || state.round.phase !== 'playing') return;
-        if (p.cards.length === 0) { this.finishNormalWin(seatId); return; }
+        if (p.cards.length === 0) {
+          if (rd.game === 'samloc' && rd.baoSamId === seatId) {
+            this.finishInstantWin(seatId, { label: '⚡ ĂN SÂM THÀNH CÔNG!', mult: 20 });
+          } else {
+            this.finishNormalWin(seatId);
+          }
+          return;
+        }
         this.advanceTurn(seatId);
       }, 900);
+    },
+
+    finishDenSam(samId, blockerId) {
+      const rd = state.round; rd.phase = 'showdown'; rd.turnIdx = -1; rd.winners = [blockerId]; this.lastWinnerId = blockerId;
+      const oppCount = rd.order.length - 1;
+      const totalPenalty = Math.min(state.seats[samId].chips, 20 * oppCount * state.baseBet);
+      state.seats[samId].chips -= totalPenalty;
+      state.seats[blockerId].chips += totalPenalty;
+      rd.players[samId].tag = `ĐỀN SÂM -${fmtChips(totalPenalty)}`; rd.players[samId].tagClass = 'tag-fold';
+      rd.players[blockerId].tag = `BẮT SÂM +${fmtChips(totalPenalty)}`; rd.players[blockerId].tagClass = 'tag-win';
+      rd.banner = `🔥 ${state.seats[blockerId].name} BẮT SÂM ${state.seats[samId].name}! Đền Sâm ${fmtChips(totalPenalty)} chip!`;
+      resetHumanReady();
+      SFX.win(); savePersisted(); renderAll();
+      FX.awardWin(blockerId, totalPenalty);
+      FX.floatAmount(samId, -totalPenalty);
     },
 
     passTurn(seatId) {
@@ -1169,12 +1326,13 @@
     },
 
     finishNormalWin(winnerId) {
-      const rd = state.round; rd.phase = 'showdown'; rd.turnIdx = -1; rd.winners = [winnerId]; this.lastWinnerId = winnerId;
+      const rd = state.round, rules = climbingRules(rd.game);
+      rd.phase = 'showdown'; rd.turnIdx = -1; rd.winners = [winnerId]; this.lastWinnerId = winnerId;
       let totalGain = 0;
       const losses = {};
       rd.order.forEach(id => {
         if (id === winnerId) return;
-        const pen = R.TienLenRules.calculatePenalties(rd.players[id].cards), pay = Math.min(state.seats[id].chips, pen.mult * state.baseBet);
+        const pen = rules.calculatePenalties(rd.players[id].cards), pay = Math.min(state.seats[id].chips, pen.mult * state.baseBet);
         state.seats[id].chips -= pay; totalGain += pay; losses[id] = pay;
         rd.players[id].tag = `Còn ${rd.players[id].cards.length} lá • -${fmtChips(pay)}${pen.notes.length ? ` (${pen.notes[0]})` : ''}`;
         rd.players[id].tagClass = 'tag-fold';
@@ -1189,19 +1347,21 @@
     },
 
     checkBotTurn() {
-      if (isGuest()) return;
+      if (isGuest() || state.animBusy) return;
       const rd = state.round; if (!rd || rd.phase !== 'playing') return;
       const seat = state.seats[rd.turnIdx]; if (!seat || !seat.isBot) return;
+      const rules = climbingRules(rd.game);
       schedule(() => {
         if (!state.round || state.round.phase !== 'playing' || state.round.turnIdx !== seat.id) return;
-        const p = rd.players[seat.id], plays = R.TienLenRules.findValidPlays(p.cards, rd.tableCombo, rd.mustInclude3S);
+        const p = rd.players[seat.id], plays = rules.findValidPlays(p.cards, rd.tableCombo, rd.mustInclude3S);
         if (!plays.length) { this.passTurn(seat.id); return; }
-        if (!rd.tableCombo) plays.sort((a, b) => (b.len - a.len) * 25 + (a.highVal - b.highVal));
-        else plays.sort((a, b) => a.highVal - b.highVal);
+        const val = c => (c.highVal !== undefined ? c.highVal : c.highRank);
+        if (!rd.tableCombo) plays.sort((a, b) => (b.len - a.len) * 25 + (val(a) - val(b)));
+        else plays.sort((a, b) => val(a) - val(b));
         const pick = plays[0];
-        if (rd.tableCombo && pick.highRank === 15 && p.cards.length > 6 && Math.random() < 0.3) { this.passTurn(seat.id); return; }
+        if (rd.tableCombo && pick.highRank === 15 && p.cards.length > 5 && Math.random() < 0.25) { this.passTurn(seat.id); return; }
         this.executePlay(seat.id, pick);
-      }, 680 + Math.random() * 420);
+      }, 1000 + Math.random() * 450);
     }
   };
 
@@ -1212,12 +1372,12 @@
     const container = document.getElementById('seatsLayer'); if (!container) return;
     const rd = state.round;
     const me = mySeatId();
-    const maxCap = (state.game === 'lieng' || state.game === 'bacay') ? 6 : 4;
+    const maxCap = getRoomMeta(state.roomKey).game.max;
     let html = '';
 
     for (let seatId = 0; seatId < maxCap; seatId++) {
       const visualSlot = (seatId - me + maxCap) % maxCap; // Local player ALWAYS at visual slot 0 (bottom center)
-      const seatPosClass = maxCap === 4 ? `seat-4p-${visualSlot}` : `seat-${visualSlot}`;
+      const seatPosClass = maxCap === 4 ? `seat-4p-${visualSlot}` : maxCap === 5 ? `seat-5p-${visualSlot}` : `seat-${visualSlot}`;
       const isHero = visualSlot === 0;
       const seat = state.seats[seatId];
       const p = rd && rd.players ? rd.players[seatId] : null;
@@ -1238,7 +1398,7 @@
         } else if (state.game === 'bacay' && p.cards.length === 3) {
           const reveal = isHero || p.revealed;
           cardsHTML = p.cards.map(c => renderCardHTML(c, { mini: !isHero, hero: isHero, faceDown: !reveal || !c })).join('');
-        } else if (state.game === 'tienlen' && !isHero) {
+        } else if (isClimbingGame(state.game) && !isHero) {
           const cnt = p.cardCount !== undefined ? p.cardCount : (p.cards ? p.cards.length : 0);
           cardsHTML = Array.from({ length: Math.min(3, cnt) }).map(() => renderCardHTML(null, { mini: true, faceDown: true })).join('') + `<span class="card-count-badge tabular">${cnt} lá</span>`;
         } else if (state.game === 'maubinh' && !isHero) {
@@ -1324,7 +1484,7 @@
       potEl.style.display = 'inline-flex';
       document.getElementById('potValue').textContent = fmtChips(rd.pot);
       centerCards.innerHTML = '';
-    } else if (state.game === 'tienlen') {
+    } else if (isClimbingGame(state.game)) {
       potEl.style.display = 'none';
       centerCards.innerHTML = rd.tableCombo
         ? rd.tableCombo.cards.map(c => renderCardHTML(c)).join('')
@@ -1342,7 +1502,7 @@
     const me = mySeatId();
     if (!rd || !rd.players[me]) { tray.innerHTML = ''; return; }
 
-    if (state.game === 'tienlen' && rd.phase === 'playing') {
+    if (isClimbingGame(state.game) && rd.phase === 'playing') {
       const cards = (rd.players[me].cards || []).filter(Boolean);
       tray.innerHTML = `<div class="hero-cards-fan">${cards.map(c => renderCardHTML(c, {
         hero: true, playable: true, selected: state.localSelectedTl.has(c.id), extraClass: 'tl-card', dataAttr: `data-tl-card="${c.id}"`
@@ -1494,11 +1654,13 @@
       return;
     }
 
-    if (state.game === 'tienlen') {
+    if (isClimbingGame(state.game)) {
       const isHeroTurn = rd.turnIdx === me;
+      const rules = climbingRules(state.game);
       const hand = (rd.players[me]?.cards || []).filter(Boolean);
       const chosen = hand.filter(c => state.localSelectedTl.has(c.id));
-      const previewCombo = chosen.length ? R.TienLenRules.identifyCombo(chosen) : null;
+      const previewCombo = chosen.length ? rules.identifyCombo(chosen) : null;
+      const showBaoSam = state.game === 'samloc' && rd.canBaoSam && rd.baoSamId === null;
 
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
@@ -1506,6 +1668,7 @@
           <span class="hero-hint-sub">${rd.tableCombo ? `Bài trên bàn: ${rd.tableCombo.label}` : 'Vòng mới — Đánh bộ bất kỳ'}</span>
         </div>`;
       ctrlEl.innerHTML = `
+        ${showBaoSam ? `<button class="btn btn-raise" id="btnBaoSam">⚡ Báo Sâm</button>` : ''}
         <button class="btn btn-ghost" id="btnTlHint" ${!isHeroTurn ? 'disabled' : ''}>💡 Gợi Ý</button>
         <button class="btn btn-fold" id="btnTlPass" ${!isHeroTurn || !rd.tableCombo ? 'disabled' : ''}>Bỏ Lượt</button>
         <button class="btn btn-primary" id="btnTlPlay" ${!isHeroTurn ? 'disabled' : ''}>Đánh Bài</button>`;
@@ -1804,7 +1967,7 @@
     if (state.game === 'lieng') LiengEngine.startHand();
     else if (state.game === 'bacay') BaCayEngine.startBetting();
     else if (state.game === 'maubinh') MauBinhEngine.startHand();
-    else if (state.game === 'tienlen') TienLenEngine.startHand();
+    else if (isClimbingGame(state.game)) TienLenEngine.startHand();
   }
 
   function setupNetwork() {
@@ -1865,7 +2028,7 @@
         showToast(`⚠️ ${guestName} đã rời phòng (Ghế ${seatId + 1} trống)`);
         if (state.round && state.round.players && state.round.players[seatId]) {
           if (state.game === 'lieng' && state.round.turnIdx === seatId) LiengEngine.act(seatId, 'fold');
-          else if (state.game === 'tienlen' && state.round.turnIdx === seatId) TienLenEngine.passTurn(seatId);
+          else if (isClimbingGame(state.game) && state.round.turnIdx === seatId) TienLenEngine.passTurn(seatId);
         }
         renderAll();
       },
@@ -1880,6 +2043,7 @@
         else if (msg.type === 'MB_READY') MauBinhEngine.markReady(seatId);
         else if (msg.type === 'TL_PLAY') TienLenEngine.handleRemotePlay(seatId, msg.cardIds);
         else if (msg.type === 'TL_PASS') TienLenEngine.passTurn(seatId);
+        else if (msg.type === 'SAM_BAO') TienLenEngine.declareBaoSam(seatId);
       },
       onGuestJoined(seatId, roomKey) {
         const meta = getRoomMeta(roomKey);
@@ -2005,6 +2169,7 @@
       else if (t.id === 'btnMbSwap') MauBinhEngine.swapMidBot(me);
       else if (t.id === 'btnMbReady') MauBinhEngine.markReady(me);
       else if (t.id === 'btnMbForceScore') MauBinhEngine.finishAndScore();
+      else if (t.id === 'btnBaoSam') TienLenEngine.declareBaoSam(me);
       else if (t.id === 'btnTlHint') TienLenEngine.hintLocal();
       else if (t.id === 'btnTlPass') TienLenEngine.passTurn(me);
       else if (t.id === 'btnTlPlay') TienLenEngine.playSelectedLocal();
