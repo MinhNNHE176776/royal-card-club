@@ -1435,7 +1435,7 @@ body.deck-2color .card.suit-C { color: #1a202c; border-color: #cbd5e1; }
 }
 
 /* ==========================================================================
-   LOBBY SCREEN (4 SEPARATE GAMES x 2 FIXED PUBLIC ROOMS)
+   X-POKER CLUB LOBBY & FLOATING TABLE HUD
    ========================================================================== */
 .lobby-screen {
   display: flex;
@@ -1444,207 +1444,317 @@ body.deck-2color .card.suit-C { color: #1a202c; border-color: #cbd5e1; }
   height: 100vh;
   height: 100dvh;
   overflow-y: auto;
-  background: radial-gradient(ellipse at 50% 0%, #1b2434 0%, #0b0e14 68%);
+  background: radial-gradient(ellipse at 50% -10%, #192434 0%, #0b0e14 62%);
 }
 
-.lobby-header {
+.xp-lobby-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 14px 22px;
-  background: rgba(12, 16, 24, 0.92);
+  padding: 12px 20px;
+  background: rgba(12, 16, 23, 0.96);
   border-bottom: 1px solid var(--border-subtle);
   position: sticky;
   top: 0;
-  z-index: 30;
-  backdrop-filter: blur(8px);
+  z-index: 35;
+  backdrop-filter: blur(10px);
 }
 
-.lobby-player-bar {
+.xp-club-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.xp-profile-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-.lobby-name-label {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 700;
+.xp-name-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #141c28;
+  border: 1px solid var(--border-gold);
+  border-radius: 999px;
+  padding: 4px 12px 4px 8px;
 }
 
-.lobby-name-input {
-  width: 170px;
-  padding: 7px 11px;
+.xp-name-ico { font-size: 13px; }
+
+.xp-name-input {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
   font-size: 13px;
+  font-weight: 700;
+  width: 136px;
+  outline: none;
+}
+
+/* X-Poker Horizontal Game Filter Strip */
+.xp-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  background: rgba(10, 14, 21, 0.88);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.xp-filter-pill {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #141b27;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.xp-filter-pill:hover {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.xp-filter-pill.active {
+  background: linear-gradient(180deg, #22c483 0%, #15935f 100%);
+  color: #ffffff;
+  border-color: #34e09b;
+  box-shadow: 0 3px 12px rgba(31, 184, 120, 0.35);
 }
 
 .lobby-content {
   width: min(1040px, 94vw);
   margin: 0 auto;
-  padding: 24px 0 36px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  padding: 18px 0 36px;
 }
 
-.lobby-intro h2 {
-  font-size: 20px;
-  font-weight: 900;
-  color: var(--gold);
-  letter-spacing: 0.02em;
-}
-
-.lobby-intro p {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.lobby-games-grid {
+.xp-table-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.lobby-game-card {
-  background: linear-gradient(180deg, rgba(24, 31, 45, 0.95) 0%, rgba(15, 20, 30, 0.98) 100%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
   gap: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-  transition: border-color 0.2s ease, transform 0.18s ease;
 }
 
-.lobby-game-card:hover {
-  border-color: var(--border-gold);
-}
-
-.lgc-head {
+/* X-Poker Table Card */
+.xp-table-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #171f2e 0%, #111722 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
 }
 
-.lgc-title-wrap {
+.xp-table-card:hover {
+  border-color: var(--border-gold);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.xp-tc-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
 
-.lgc-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
+.xp-tc-badge {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, rgba(229, 184, 92, 0.2) 0%, rgba(15, 21, 32, 0.9) 100%);
+  background: linear-gradient(145deg, rgba(229, 184, 92, 0.2) 0%, rgba(12, 18, 28, 0.96) 100%);
   border: 1px solid var(--border-gold);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   flex-shrink: 0;
 }
 
-.lgc-title {
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--text-primary);
-  letter-spacing: 0.03em;
+.xp-tc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
-.lgc-sub {
+.xp-tc-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.xp-game-tag {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 5px;
+  text-transform: uppercase;
+  background: rgba(31, 184, 120, 0.2);
+  color: #6ef2b8;
+  border: 1px solid rgba(31, 184, 120, 0.4);
+}
+
+.xp-game-tag.tag-gold { background: rgba(229, 184, 92, 0.2); color: var(--gold); border-color: rgba(229, 184, 92, 0.45); }
+.xp-game-tag.tag-red { background: rgba(224, 70, 80, 0.2); color: #ff8f97; border-color: rgba(224, 70, 80, 0.45); }
+.xp-game-tag.tag-blue { background: rgba(75, 163, 227, 0.2); color: #8fd0ff; border-color: rgba(75, 163, 227, 0.45); }
+
+.xp-tc-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.xp-tc-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 11.5px;
   color: var(--text-secondary);
 }
 
-.lgc-cap {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(229, 184, 92, 0.14);
-  color: var(--gold);
-  border: 1px solid rgba(229, 184, 92, 0.3);
-  white-space: nowrap;
-}
+.xp-tc-stats strong { color: var(--gold); }
 
-.lobby-rooms-list {
+.xp-tc-right {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.lobby-room-row {
+/* X-Poker Floating Corner Table HUD */
+.xp-table-hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 11px;
-  background: rgba(8, 12, 19, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px 14px;
+  background: transparent;
+  z-index: 40;
+  flex-shrink: 0;
 }
 
-.lrr-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.lrr-name {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.lrr-meta {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.lrr-actions {
+.xp-hud-left, .xp-hud-right {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+
+.xp-float-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(16, 22, 33, 0.86);
+  backdrop-filter: blur(6px);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.xp-float-btn:hover { background: rgba(29, 39, 56, 0.95); border-color: rgba(255, 255, 255, 0.25); }
+.xp-float-btn.green { border-color: rgba(31, 184, 120, 0.5); color: #7effbe; background: rgba(16, 46, 35, 0.85); }
+.xp-float-btn.gold { border-color: var(--border-gold); color: var(--gold); background: rgba(46, 35, 14, 0.85); }
+.xp-float-btn.icon-only { width: 34px; height: 34px; padding: 0; justify-content: center; }
 
 .room-active-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 9px;
-  background: rgba(8, 11, 17, 0.8);
+  border-radius: 999px;
+  background: rgba(11, 16, 24, 0.86);
   border: 1px solid var(--border-gold);
   font-size: 12px;
   color: var(--gold);
   white-space: nowrap;
 }
 
-.room-stakes-sep {
-  color: var(--text-muted);
+.room-stakes-sep { color: var(--text-muted); }
+
+/* X-Poker Floating Emoji Reaction Bar */
+.xp-react-wrap {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xp-react-tray {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(13, 19, 29, 0.94);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.xp-react-tray.open { display: flex; }
+
+.xp-react-item {
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.xp-react-item:hover { transform: scale(1.25); background: rgba(255, 255, 255, 0.08); }
+
+.fx-emoji-pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 34px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.7));
+  animation: emojiPop 1.6s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
+}
+
+@keyframes emojiPop {
+  0% { opacity: 0; transform: translate(-50%, -10%) scale(0.4); }
+  20% { opacity: 1; transform: translate(-50%, -70%) scale(1.2); }
+  75% { opacity: 1; transform: translate(-50%, -115%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -160%) scale(0.9); }
 }
 
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 @media (max-width: 820px) {
-  .lobby-games-grid {
-    grid-template-columns: 1fr;
-  }
-  .lobby-header {
-    padding: 12px 14px;
-  }
+  .xp-table-list { grid-template-columns: 1fr; }
+  .xp-lobby-header { padding: 10px 14px; }
+  .xp-filter-bar { padding: 8px 14px; }
   .brand-sub { display: none; }
-  .hud-btn span.btn-txt { display: none; }
-  .room-active-pill { font-size: 11px; padding: 5px 8px; }
+  .xp-float-btn span.btn-txt, .hud-btn span.btn-txt { display: none; }
+  .room-active-pill { font-size: 11px; padding: 5px 9px; }
   .casino-table { width: 96vw; height: min(370px, 52vh); border-radius: 140px; padding: 12px; }
   .table-felt { border-radius: 128px; }
   .table-felt::before { inset: 10px; border-radius: 118px; }
