@@ -80,7 +80,7 @@
     flyEl(cls, from, to, opts = {}) {
       const l = this.layer();
       if (!l) return;
-      const { duration = 360, delay = 0, rotFrom = 0, rotTo = 0, text = '', scaleFrom = 1, scaleTo = 1 } = opts;
+      const { duration = 820, delay = 0, rotFrom = 0, rotTo = 0, text = '', scaleFrom = 1, scaleTo = 1 } = opts;
       const el = document.createElement('div');
       el.className = cls;
       if (text) el.textContent = text;
@@ -94,9 +94,10 @@
       if (el.animate) {
         const anim = el.animate([
           { transform: `translate(-50%, -50%) translate(0px, 0px) rotate(${rotFrom}deg) scale(${scaleFrom})`, opacity: 0.95 },
-          { transform: `translate(-50%, -50%) translate(${dx * 0.55}px, ${dy * 0.55 - 16}px) rotate(${(rotFrom + rotTo) * 0.5}deg) scale(${(scaleFrom + scaleTo) * 0.55})`, opacity: 1, offset: 0.55 },
-          { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) rotate(${rotTo}deg) scale(${scaleTo})`, opacity: 0.15 }
-        ], { duration, delay, easing: 'cubic-bezier(0.22, 0.85, 0.32, 1)', fill: 'forwards' });
+          { transform: `translate(-50%, -50%) translate(${dx * 0.5}px, ${dy * 0.5 - 26}px) rotate(${(rotFrom + rotTo) * 0.5}deg) scale(${(scaleFrom + scaleTo) * 0.56})`, opacity: 1, offset: 0.5 },
+          { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) rotate(${rotTo}deg) scale(${scaleTo})`, opacity: 1, offset: 0.86 },
+          { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) rotate(${rotTo}deg) scale(${scaleTo * 0.88})`, opacity: 0 }
+        ], { duration, delay, easing: 'cubic-bezier(0.22, 0.8, 0.3, 1)', fill: 'forwards' });
         anim.onfinish = () => el.remove();
       } else {
         setTimeout(() => el.remove(), duration + delay);
@@ -115,34 +116,37 @@
       const c = this.centerPt();
       (seatIds || []).forEach((sid, idx) => {
         const from = this.seatPt(sid);
-        this.flyEl('fx-card', from, c, {
-          duration: 300,
-          delay: idx * 35,
-          rotFrom: (idx % 2 ? 12 : -12),
-          rotTo: 0,
-          scaleFrom: 0.95,
-          scaleTo: 0.65
-        });
+        for (let k = 0; k < 2; k++) {
+          this.flyEl('fx-card', { x: from.x + (k - 0.5) * 10, y: from.y }, c, {
+            duration: 720,
+            delay: idx * 80 + k * 50,
+            rotFrom: (idx % 2 ? 16 : -16),
+            rotTo: 0,
+            scaleFrom: 0.95,
+            scaleTo: 0.65
+          });
+        }
       });
+      SFX.fold();
     },
 
     dealCards(seatIds, cardsPerSeat = 3) {
       const c = this.centerPt();
-      const visualCount = Math.min(cardsPerSeat, 4); // Keep 13-card deal snappy & crisp
+      const visualCount = Math.min(cardsPerSeat, 3);
       let step = 0;
       for (let r = 0; r < visualCount; r++) {
         for (const sid of (seatIds || [])) {
           const to = this.seatPt(sid);
-          const delay = step * 52;
+          const delay = step * 115;
           this.flyEl('fx-card', c, to, {
-            duration: 320,
+            duration: 640,
             delay,
-            rotFrom: -25 + (step % 3) * 15,
-            rotTo: (r - 1) * 6,
-            scaleFrom: 0.65,
+            rotFrom: -28 + (step % 3) * 18,
+            rotTo: (r - 1) * 7,
+            scaleFrom: 0.68,
             scaleTo: 1
           });
-          if (step < 6) setTimeout(() => SFX.card(), delay);
+          setTimeout(() => SFX.card(), delay);
           step++;
         }
       }
@@ -151,23 +155,32 @@
     betChip(seatId, amount) {
       const from = this.seatPt(seatId);
       const to = this.centerPt();
-      const chips = amount >= state.baseBet * 4 ? 3 : amount >= state.baseBet * 2 ? 2 : 1;
+      const chips = amount >= state.baseBet * 4 ? 4 : amount >= state.baseBet * 2 ? 3 : 2;
       for (let i = 0; i < chips; i++) {
-        this.flyEl('fx-chip', from, { x: to.x + (i - 1) * 8, y: to.y - 6 + i * 3 }, {
-          duration: 360,
-          delay: i * 55,
-          text: i === 0 ? '★' : '',
-          scaleFrom: 0.9,
-          scaleTo: 0.95
+        this.flyEl('fx-chip', { x: from.x, y: from.y - i * 4 }, { x: to.x + (i - 1.5) * 9, y: to.y - 4 + i * 3 }, {
+          duration: 860,
+          delay: i * 95,
+          text: '★',
+          scaleFrom: 0.95,
+          scaleTo: 1
         });
       }
-      setTimeout(() => this.pulsePot(), 260);
+      setTimeout(() => this.pulsePot(), 760);
     },
 
     foldCard(seatId) {
       const from = this.seatPt(seatId);
       const c = this.centerPt();
-      this.flyEl('fx-card', from, c, { duration: 300, rotFrom: 0, rotTo: 35, scaleFrom: 0.95, scaleTo: 0.5 });
+      for (let k = 0; k < 2; k++) {
+        this.flyEl('fx-card', { x: from.x + (k - 0.5) * 12, y: from.y }, c, {
+          duration: 760,
+          delay: k * 70,
+          rotFrom: k * 8 - 4,
+          rotTo: 38,
+          scaleFrom: 0.95,
+          scaleTo: 0.55
+        });
+      }
     },
 
     playCards(seatId, count = 1) {
@@ -175,10 +188,10 @@
       const c = this.centerPt();
       const n = Math.min(4, Math.max(1, count));
       for (let i = 0; i < n; i++) {
-        this.flyEl('fx-card', from, { x: c.x + (i - (n - 1) / 2) * 16, y: c.y }, {
-          duration: 280,
-          delay: i * 35,
-          rotFrom: -10 + i * 6,
+        this.flyEl('fx-card', from, { x: c.x + (i - (n - 1) / 2) * 18, y: c.y }, {
+          duration: 680,
+          delay: i * 75,
+          rotFrom: -12 + i * 6,
           rotTo: 0,
           scaleFrom: 0.95,
           scaleTo: 1.05
@@ -194,24 +207,24 @@
       el.className = `fx-float-amt tabular ${delta < 0 ? 'neg' : ''}`;
       el.textContent = `${delta > 0 ? '+' : ''}${fmtChips(delta)}`;
       el.style.left = `${pt.x}px`;
-      el.style.top = `${pt.y - 22}px`;
+      el.style.top = `${pt.y - 26}px`;
       l.appendChild(el);
-      setTimeout(() => el.remove(), 1300);
+      setTimeout(() => el.remove(), 1850);
     },
 
     awardWin(seatId, amount) {
       const c = this.centerPt();
       const to = this.seatPt(seatId);
-      for (let i = 0; i < 4; i++) {
-        this.flyEl('fx-chip', { x: c.x + (i - 1.5) * 10, y: c.y }, to, {
-          duration: 460,
-          delay: i * 65,
+      for (let i = 0; i < 5; i++) {
+        this.flyEl('fx-chip', { x: c.x + (i - 2) * 10, y: c.y }, to, {
+          duration: 940,
+          delay: i * 100,
           text: '★',
-          scaleFrom: 1,
-          scaleTo: 0.85
+          scaleFrom: 1.05,
+          scaleTo: 0.9
         });
       }
-      if (amount) setTimeout(() => this.floatAmount(seatId, amount), 220);
+      if (amount) setTimeout(() => this.floatAmount(seatId, amount), 420);
     }
   };
 
@@ -271,6 +284,7 @@
     handNumber: 0,
     timers: [],
     round: null,
+    animBusy: false,
 
     // Client-local UI selections (not overwritten on guest state sync)
     localSelectedTl: new Set(),
@@ -326,6 +340,7 @@
 
   function clearTimers() {
     while (state.timers.length) clearTimeout(state.timers.pop());
+    state.animBusy = false;
   }
 
   function schedule(fn, ms) {
@@ -555,11 +570,18 @@
         banner: `Ván #${state.handNumber} • Tiền sàn ${fmtChips(state.baseBet)} • Lượt của ${state.seats[order[firstIdx]].name}`
       };
       state.localRaiseAmount = state.baseBet * 2;
+      state.animBusy = true;
       SFX.chip(); savePersisted(); renderAll();
       if (prevOrder) FX.collectCards(prevOrder);
-      order.forEach(sid => FX.betChip(sid, state.baseBet));
-      setTimeout(() => FX.dealCards(order, 3), prevOrder ? 200 : 40);
-      this.checkBotTurn();
+      const dealStart = prevOrder ? 620 : 120;
+      schedule(() => {
+        order.forEach(sid => FX.betChip(sid, state.baseBet));
+        FX.dealCards(order, 3);
+      }, dealStart);
+      schedule(() => {
+        state.animBusy = false;
+        this.checkBotTurn();
+      }, dealStart + 1000);
     },
 
     activeNonFolded() { return state.round.order.filter(id => !state.round.players[id].folded); },
@@ -579,8 +601,9 @@
         return;
       }
       const rd = state.round;
-      if (!rd || rd.phase !== 'betting' || rd.turnIdx !== seatId) return;
+      if (!rd || rd.phase !== 'betting' || rd.turnIdx !== seatId || state.animBusy) return;
       const seat = state.seats[seatId], p = rd.players[seatId];
+      state.animBusy = true;
 
       if (action === 'fold') {
         p.folded = true; p.acted = true; p.tag = 'ÚP BÀI'; p.tagClass = 'tag-fold'; SFX.fold(); FX.foldCard(seatId);
@@ -591,7 +614,7 @@
         seat.chips -= paid; p.bet += paid; p.totalPut += paid; rd.pot += paid; p.acted = true;
         if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; }
         else { p.tag = toCall === 0 ? 'XEM' : `THEO ${fmtChips(paid)}`; p.tagClass = 'tag-call'; }
-        if (paid > 0) FX.betChip(seatId, paid);
+        if (paid > 0) { FX.betChip(seatId, paid); FX.floatAmount(seatId, -paid); }
         SFX.chip();
       } else if (action === 'raise') {
         const targetBet = Math.max(rd.currentBet + rd.minRaise, Math.round(amount));
@@ -605,19 +628,29 @@
         p.acted = true;
         if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; }
         else { p.tag = `TỐ ${fmtChips(p.bet)}`; p.tagClass = 'tag-raise'; }
-        if (paid > 0) FX.betChip(seatId, paid);
+        if (paid > 0) { FX.betChip(seatId, paid); FX.floatAmount(seatId, -paid); }
         SFX.chip();
       }
 
+      rd.banner = `${seat.name}: ${p.tag} • Pot ${fmtChips(rd.pot)}`;
       savePersisted();
-      const alive = this.activeNonFolded();
-      if (alive.length === 1) { this.finishByFold(alive[0]); return; }
-      const nextId = this.nextActionableSeat(seatId);
-      if (nextId === null) { this.showdown(); return; }
+      renderAll();
 
-      rd.turnIdx = nextId;
-      rd.banner = `Pot ${fmtChips(rd.pot)} • Lượt của ${state.seats[nextId].name}`;
-      renderAll(); this.checkBotTurn();
+      // Deliberate ~1s pacing so players can clearly watch chips fly / fold sweep before next turn or showdown
+      const waitMs = action === 'check' ? 650 : 1000;
+      schedule(() => {
+        state.animBusy = false;
+        if (!state.round || state.round.phase !== 'betting') return;
+        const alive = this.activeNonFolded();
+        if (alive.length === 1) { this.finishByFold(alive[0]); return; }
+        const nextId = this.nextActionableSeat(seatId);
+        if (nextId === null) { this.showdown(); return; }
+
+        rd.turnIdx = nextId;
+        rd.banner = `Pot ${fmtChips(rd.pot)} • Lượt của ${state.seats[nextId].name}`;
+        renderAll();
+        this.checkBotTurn();
+      }, waitMs);
     },
 
     finishByFold(winnerId) {
@@ -652,7 +685,7 @@
     },
 
     checkBotTurn() {
-      if (isGuest()) return;
+      if (isGuest() || state.animBusy) return;
       const rd = state.round; if (!rd || rd.phase !== 'betting') return;
       const seat = state.seats[rd.turnIdx]; if (!seat || !seat.isBot) return;
       schedule(() => {
@@ -669,7 +702,7 @@
           else if (str >= potOdds * 0.9 || (toCall <= state.baseBet * 2 && str > 0.35) || rnd < 0.14) this.act(seat.id, 'call');
           else this.act(seat.id, 'fold');
         }
-      }, 650 + Math.random() * 450);
+      }, 1050 + Math.random() * 450);
     }
   };
 
@@ -978,6 +1011,8 @@
     },
 
     executePlay(seatId, combo) {
+      if (state.animBusy) return;
+      state.animBusy = true;
       const rd = state.round, p = rd.players[seatId];
       const cut = R.TienLenRules.isCutPlay(combo, rd.tableCombo);
       if (cut && rd.tableOwnerId !== null && rd.tableOwnerId !== seatId) {
@@ -993,17 +1028,30 @@
       rd.tableCombo = combo; rd.tableOwnerId = seatId; rd.mustInclude3S = false;
       p.tag = combo.label; p.tagClass = 'tag-raise'; SFX.card();
       FX.playCards(seatId, combo.cards.length);
-      if (p.cards.length === 0) { this.finishNormalWin(seatId); return; }
-      this.advanceTurn(seatId);
+      renderAll();
+
+      schedule(() => {
+        state.animBusy = false;
+        if (!state.round || state.round.phase !== 'playing') return;
+        if (p.cards.length === 0) { this.finishNormalWin(seatId); return; }
+        this.advanceTurn(seatId);
+      }, 900);
     },
 
     passTurn(seatId) {
       if (isGuest()) { Net.sendToHost({ type: 'TL_PASS' }); state.localSelectedTl.clear(); return; }
-      const rd = state.round; if (!rd || rd.phase !== 'playing' || rd.turnIdx !== seatId) return;
+      const rd = state.round; if (!rd || rd.phase !== 'playing' || rd.turnIdx !== seatId || state.animBusy) return;
       if (!rd.tableCombo) { showToast('Bạn đang mở vòng mới, không thể bỏ lượt!'); SFX.error(); return; }
+      state.animBusy = true;
       rd.players[seatId].passed = true; rd.players[seatId].tag = 'BỎ LƯỢT'; rd.players[seatId].tagClass = 'tag-fold';
       if (seatId === 0) state.localSelectedTl.clear();
-      SFX.fold(); this.advanceTurn(seatId);
+      SFX.fold();
+      renderAll();
+      schedule(() => {
+        state.animBusy = false;
+        if (!state.round || state.round.phase !== 'playing') return;
+        this.advanceTurn(seatId);
+      }, 750);
     },
 
     advanceTurn(fromId) {
