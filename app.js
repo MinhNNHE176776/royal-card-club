@@ -1630,6 +1630,11 @@
           : (rd.game === 'samloc' ? 'Sâm Lốc cần lá/bộ có giá trị LỚN HƠN hẳn (không so chất)!' : 'Bộ bài không đủ lớn để chặn bài trên bàn!');
         showToast(hint); SFX.error(); return;
       }
+      if (typeof rules.isForbiddenLastTwo === 'function' && rules.isForbiddenLastTwo(combo, hand)) {
+        showToast('❌ Luật Tiến Lên Miền Bắc: Không được đánh 2 (Heo) ở lượt cuối (Thối 2)!');
+        SFX.error();
+        return;
+      }
       state.localSelectedTl.clear();
       if (isGuest()) {
         Net.sendToHost({ type: 'TL_PLAY', cardIds: chosen.map(c => c.id) });
@@ -1642,11 +1647,13 @@
       const rd = state.round; if (!rd || rd.phase !== 'playing' || rd.turnIdx !== seatId) return;
       const rules = climbingRules(rd.game);
       const idSet = new Set(cardIds || []);
-      const chosen = rd.players[seatId].cards.filter(c => idSet.has(c.id));
+      const hand = rd.players[seatId].cards;
+      const chosen = hand.filter(c => idSet.has(c.id));
       const combo = rules.identifyCombo(chosen);
       if (!combo) return;
       if (rd.mustInclude3S && !chosen.some(c => c.rank === 3 && c.suit === 'S')) return;
       if (!rules.canBeat(combo, rd.tableCombo)) return;
+      if (typeof rules.isForbiddenLastTwo === 'function' && rules.isForbiddenLastTwo(combo, hand)) return;
       this.executePlay(seatId, combo);
     },
 
@@ -1753,6 +1760,16 @@
           nextId = candId; break;
         }
         if (!rd.players[candId].passed) { nextId = candId; break; }
+      }
+      // TLMB: If leader opening a new round ONLY has 2(s) left, they cannot legally go out -> pass lead (Thối 2)!
+      if (rd.game === 'tienlenbac' && !rd.tableCombo && rd.players[nextId]?.cards?.length > 0 && rd.players[nextId].cards.every(c => c.rank === 2)) {
+        const stuckName = state.seats[nextId]?.name || 'Người chơi';
+        const altId = rd.order.find(id => id !== nextId && rd.players[id]?.cards?.some(c => c.rank !== 2));
+        if (altId !== undefined) {
+          const msg = `⚠️ ${stuckName} chỉ còn 2 (Thối 2 — không được đánh 2 cuối)! Chuyển quyền mở vòng cho ${state.seats[altId].name}.`;
+          showToast(msg); Net.broadcastToast(msg);
+          nextId = altId;
+        }
       }
       rd.turnIdx = nextId;
       rd.banner = rd.tableCombo
@@ -2156,11 +2173,10 @@
         : '';
 
       ctrlEl.innerHTML = isGuest()
-        ? `${mbDetailBtnHTML}${readyBtnHTML}<span class="hero-hint-sub">${canStart ? 'Chờ Chủ phòng bắt đầu...' : ''}</span>`
+        ? `${mbDetailBtnHTML}${readyBtnHTML}<span class="hero-hint-sub">${canStart ? '🚀 Đang bắt đầu ván mới...' : ''}</span>`
         : `${mbDetailBtnHTML}<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Bot</button>
            <button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button>
-           ${readyBtnHTML}
-           <button class="btn btn-primary" id="btnNewHand" ${!canStart ? 'disabled' : ''}>▶ Bắt Đầu Ván Mới</button>`;
+           ${readyBtnHTML}`;
       return;
     }
 
@@ -2290,6 +2306,8 @@
             : '❌ Bộ bài chưa hợp lệ';
         } else if (rd.mustInclude3S && !chosen.some(c => c.rank === 3 && c.suit === 'S')) {
           inlineErr = '❌ Ván đầu bắt buộc đánh kèm lá 3♠';
+        } else if (typeof rules.isForbiddenLastTwo === 'function' && rules.isForbiddenLastTwo(previewCombo, hand)) {
+          inlineErr = '❌ TLMB: Không được đánh 2 (Heo) về cuối (Thối 2)!';
         } else if (!rules.canBeat(previewCombo, rd.tableCombo)) {
           inlineErr = state.game === 'tienlenbac'
             ? '❌ TLMB: Cần chặn đúng chất (Rác/Sảnh) hoặc cùng màu (Đôi)'
@@ -2558,6 +2576,26 @@
   // =========================================================================
   // READY SYSTEM, BOTS & DISPATCH
   // =========================================================================
+  function checkAutoStart() {
+    if (isGuest()) return false;
+    if (state.round && state.round.phase !== 'showdown') return false;
+    const activeSeats = state.seats.filter(x => x.active);
+    if (activeSeats.length >= 2 && activeSeats.every(x => x.ready)) {
+      const msg = '✅ Tất cả đã sẵn sàng — Tự động bắt đầu ván mới!';
+      showToast(msg);
+      Net.broadcastToast(msg);
+      renderAll();
+      schedule(() => {
+        const curActive = state.seats.filter(x => x.active);
+        if ((!state.round || state.round.phase === 'showdown') && curActive.length >= 2 && curActive.every(x => x.ready)) {
+          startNewHand();
+        }
+      }, 450);
+      return true;
+    }
+    return false;
+  }
+
   function toggleReady(seatId) {
     if (isGuest()) {
       Net.sendToHost({ type: 'TOGGLE_READY' });
@@ -2568,13 +2606,9 @@
     if (!s || !s.active) return;
     s.ready = !s.ready;
     SFX.card();
-    const activeSeats = state.seats.filter(x => x.active);
-    if (activeSeats.length >= 2 && activeSeats.every(x => x.ready)) {
-      const msg = '✅ Tất cả đã sẵn sàng! Chủ phòng bấm "Bắt Đầu Ván Mới" để chia bài!';
-      showToast(msg);
-      Net.broadcastToast(msg);
+    if (!checkAutoStart()) {
+      renderAll();
     }
-    renderAll();
   }
 
   function addOneBot() {
@@ -2597,8 +2631,10 @@
     if (empty.chips < state.baseBet) empty.chips = 200000;
     SFX.chip();
     showToast(`🤖 Đã thêm ${empty.name} vào Ghế ${empty.id + 1} (Sẵn sàng)`);
-    renderAll();
     if (document.getElementById('hostModal').classList.contains('open')) renderHostModal(empty.id);
+    if (!checkAutoStart()) {
+      renderAll();
+    }
   }
 
   function removeAllBots() {
