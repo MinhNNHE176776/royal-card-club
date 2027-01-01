@@ -397,6 +397,7 @@
     roomKey: null, // e.g. 'maubinh-1'
     game: 'lieng',
     theme: 'emerald',
+    deck4Color: true,
     baseBet: 2000,
     seats: defaultSeats(),
     dealerIdx: 0,
@@ -431,6 +432,7 @@
       const saved = JSON.parse(raw);
       if (saved.playerName) state.playerName = String(saved.playerName).slice(0, 16);
       if (saved.theme) state.theme = saved.theme;
+      if (typeof saved.deck4Color === 'boolean') state.deck4Color = saved.deck4Color;
     } catch (_) {}
   }
 
@@ -438,7 +440,8 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         playerName: state.playerName,
-        theme: state.theme
+        theme: state.theme,
+        deck4Color: state.deck4Color
       }));
     } catch (_) {}
   }
@@ -626,7 +629,7 @@
     const sym = R.SUIT_SYMBOL[card.suit];
     const rk = R.RANK_LABEL[card.rank];
     return `
-      <div class="card ${isRed ? 'red' : ''} ${mini ? 'mini' : ''} ${hero ? 'hero-card' : ''} ${selected ? 'selected' : ''} ${playable ? 'playable' : ''} ${extraClass}" ${dataAttr}>
+      <div class="card suit-${card.suit} ${isRed ? 'red' : ''} ${mini ? 'mini' : ''} ${hero ? 'hero-card' : ''} ${selected ? 'selected' : ''} ${playable ? 'playable' : ''} ${extraClass}" ${dataAttr}>
         <div class="card-corner">
           <span class="c-rank">${rk}</span>
           <span class="c-suit-sm">${sym}</span>
@@ -1639,7 +1642,7 @@
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
           <span class="hero-strength-label">Xếp bài Mậu Binh (13 lá)</span>
-          <span class="hero-hint-sub">${heroP ? 'Bấm 2 lá bất kỳ để hoán đổi vị trí giữa các Chi' : 'Bạn đang xem ván này (tối đa 4 người/bộ bài)'}</span>
+          <span class="hero-hint-sub">${heroP ? 'Kéo/trượt từng lá bài (hoặc bấm 2 lá) để đảo giữa các Chi' : 'Bạn đang xem ván này (tối đa 4 người/bộ bài)'}</span>
         </div>`;
       if (!heroP) {
         ctrlEl.innerHTML = isGuest() ? `<span class="hero-hint-sub">Đang xem bàn...</span>` : `<button class="btn btn-primary" id="btnMbForceScore">✓ So Chi Ngay</button>`;
@@ -1695,6 +1698,7 @@
     document.body.classList.remove('theme-crimson', 'theme-navy');
     if (state.theme === 'crimson') document.body.classList.add('theme-crimson');
     if (state.theme === 'navy') document.body.classList.add('theme-navy');
+    document.body.classList.toggle('deck-2color', !state.deck4Color);
     if (state.view !== 'room') return;
     renderHudRoomHeader();
     renderSeats();
@@ -2110,6 +2114,12 @@
     document.getElementById('btnAddBot').addEventListener('click', () => addOneBot());
     document.getElementById('btnHostModal').addEventListener('click', () => openHostModal(null));
     document.getElementById('btnRulesModal').addEventListener('click', () => document.getElementById('rulesModal').classList.add('open'));
+    document.getElementById('btnDeckToggle').addEventListener('click', () => {
+      state.deck4Color = !state.deck4Color;
+      savePersisted();
+      renderAll(false);
+      showToast(state.deck4Color ? '🃏 Bộ bài 4 màu (X-Poker: ♥ Đỏ • ♦ Xanh dương • ♣ Xanh lá • ♠ Đen)' : '🃏 Bộ bài 2 màu cổ điển');
+    });
     document.getElementById('btnThemeCycle').addEventListener('click', () => {
       const order = ['emerald', 'crimson', 'navy'];
       state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
@@ -2132,9 +2142,90 @@
       if (plate) openHostModal(Number(plate.dataset.openHost));
     });
 
-    document.getElementById('heroTray').addEventListener('click', (e) => {
+    // Mậu Binh smooth Pointer Drag & Slide (Mouse + Mobile Touch) + Click fallback
+    let mbDrag = null;
+    let mbSuppressClick = false;
+    const heroTray = document.getElementById('heroTray');
+
+    function cleanupMbDrag() {
+      if (!mbDrag) return;
+      if (mbDrag.ghost) mbDrag.ghost.remove();
+      if (mbDrag.srcEl) mbDrag.srcEl.classList.remove('mb-dragging');
+      if (mbDrag.hoverEl) mbDrag.hoverEl.classList.remove('mb-drop-target');
+      mbDrag = null;
+    }
+
+    heroTray.addEventListener('pointerdown', (e) => {
+      const cardEl = e.target.closest('[data-mb-chi]');
+      if (!cardEl || state.game !== 'maubinh' || !state.round || state.round.phase !== 'arranging') return;
+      mbDrag = {
+        pointerId: e.pointerId,
+        from: { chi: cardEl.dataset.mbChi, idx: Number(cardEl.dataset.mbIdx) },
+        srcEl: cardEl,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        ghost: null,
+        hoverEl: null
+      };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!mbDrag || e.pointerId !== mbDrag.pointerId) return;
+      const dist = Math.hypot(e.clientX - mbDrag.startX, e.clientY - mbDrag.startY);
+      if (!mbDrag.active && dist > 7) {
+        mbDrag.active = true;
+        mbDrag.srcEl.classList.add('mb-dragging');
+        const ghost = mbDrag.srcEl.cloneNode(true);
+        ghost.classList.remove('mb-dragging', 'selected');
+        ghost.classList.add('mb-drag-ghost');
+        document.body.appendChild(ghost);
+        mbDrag.ghost = ghost;
+        SFX.card();
+      }
+      if (!mbDrag.active) return;
+      mbDrag.ghost.style.left = `${e.clientX}px`;
+      mbDrag.ghost.style.top = `${e.clientY}px`;
+
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const targetCard = under ? under.closest('[data-mb-chi]') : null;
+      if (mbDrag.hoverEl && mbDrag.hoverEl !== targetCard) {
+        mbDrag.hoverEl.classList.remove('mb-drop-target');
+      }
+      if (targetCard && targetCard !== mbDrag.srcEl) {
+        targetCard.classList.add('mb-drop-target');
+        mbDrag.hoverEl = targetCard;
+      } else {
+        mbDrag.hoverEl = null;
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!mbDrag || e.pointerId !== mbDrag.pointerId) return;
+      if (mbDrag.active) {
+        mbSuppressClick = true;
+        setTimeout(() => { mbSuppressClick = false; }, 120);
+        const target = mbDrag.hoverEl;
+        const from = mbDrag.from;
+        cleanupMbDrag();
+        if (target) {
+          const to = { chi: target.dataset.mbChi, idx: Number(target.dataset.mbIdx) };
+          if (from.chi !== to.chi || from.idx !== to.idx) {
+            state.localSelectedMb = null;
+            MauBinhEngine.swapCards(mySeatId(), from, to);
+          }
+        }
+      } else {
+        cleanupMbDrag();
+      }
+    });
+
+    window.addEventListener('pointercancel', () => cleanupMbDrag());
+
+    heroTray.addEventListener('click', (e) => {
       const tl = e.target.closest('[data-tl-card]');
       if (tl) { TienLenEngine.toggleSelectCard(tl.dataset.tlCard); return; }
+      if (mbSuppressClick) return;
       const mb = e.target.closest('[data-mb-chi]');
       if (mb) MauBinhEngine.clickCard(mb.dataset.mbChi, Number(mb.dataset.mbIdx));
     });
