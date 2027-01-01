@@ -392,6 +392,12 @@ html, body {
 .seat-4 { top: 10%; right: -12px; }
 .seat-5 { bottom: 16%; right: -24px; }
 
+/* 4-Seat Symmetric Coordinates (Mậu Binh & Tiến Lên) */
+.seat-4p-0 { bottom: -26px; left: 50%; transform: translateX(-50%); z-index: 26; }
+.seat-4p-1 { top: 50%; left: -30px; transform: translateY(-50%); }
+.seat-4p-2 { top: -30px; left: 50%; transform: translateX(-50%); }
+.seat-4p-3 { top: 50%; right: -30px; transform: translateY(-50%); }
+
 .seat-pod.empty-seat {
   opacity: 0.55;
 }
