@@ -907,6 +907,55 @@ body.deck-2color .card.suit-C { color: #1a202c; border-color: #cbd5e1; }
 .mb-chi-delta.pos { background: rgba(31, 184, 120, 0.26); color: #7effbe; }
 .mb-chi-delta.neg { background: rgba(224, 70, 80, 0.26); color: #ff8e96; }
 
+/* Center Mậu Binh Open-Cards Showdown Arena (never clipped by table edges!) */
+.mb-showdown-arena {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 4px 0;
+}
+
+.mb-opp-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(10, 15, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  min-width: 158px;
+}
+
+.mb-opp-panel.is-winner {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 1.5px rgba(31, 184, 120, 0.4), 0 10px 26px rgba(0, 0, 0, 0.6);
+}
+
+.mb-opp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mb-opp-rank {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gold);
+  margin-top: 1px;
+}
+
 /* ==========================================================================
    BOTTOM ACTION DOCK (N8 / WPT SIGNATURE)
    ========================================================================== */
