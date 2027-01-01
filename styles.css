@@ -586,46 +586,52 @@ html, body {
 .card {
   width: 54px;
   height: 76px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, #ffffff 0%, #f3f1eb 100%);
-  border: 1px solid rgba(0, 0, 0, 0.22);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f3f7 100%);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   position: relative;
   display: inline-flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 4px 5px;
-  color: #161b24;
-  font-weight: 800;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  color: #1c222d;
+  font-weight: 900;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
   flex-shrink: 0;
 }
 
-.card.red {
-  color: #c92632;
-}
+/* X-Poker 4-Color High-Visibility Deck (Default) */
+.card.suit-S { color: #1a202c; border-color: #cbd5e1; }
+.card.suit-H { color: #d62839; border-color: #f3c2c7; }
+.card.suit-D { color: #1565d8; border-color: #bfd7fb; }
+.card.suit-C { color: #15803d; border-color: #bae3c8; }
+
+/* Classic 2-color fallback when toggled */
+body.deck-2color .card.suit-D { color: #d62839; border-color: #f3c2c7; }
+body.deck-2color .card.suit-C { color: #1a202c; border-color: #cbd5e1; }
 
 .card.mini {
-  width: 34px;
-  height: 48px;
+  width: 36px;
+  height: 50px;
   border-radius: 5px;
   padding: 2px 3px;
 }
 
-.card.mini .c-rank { font-size: 11px; }
+.card.mini .c-rank { font-size: 11.5px; }
 .card.mini .c-suit-sm { font-size: 10px; }
-.card.mini .c-center { font-size: 17px; }
+.card.mini .c-center { font-size: 18px; }
 
 .card.hero-card {
-  width: 62px;
-  height: 88px;
-  border-radius: 8px;
+  width: 64px;
+  height: 90px;
+  border-radius: 9px;
   padding: 5px 6px;
 }
 
-.card.hero-card .c-rank { font-size: 16px; }
-.card.hero-card .c-suit-sm { font-size: 13px; }
-.card.hero-card .c-center { font-size: 28px; }
+.card.hero-card .c-rank { font-size: 17px; }
+.card.hero-card .c-suit-sm { font-size: 14px; }
+.card.hero-card .c-center { font-size: 30px; }
 
 .card.playable {
   cursor: pointer;
@@ -653,10 +659,15 @@ html, body {
 }
 
 .card.mb-card {
-  width: 48px;
-  height: 68px;
-  margin-left: 4px !important;
-  cursor: pointer;
+  width: 52px;
+  height: 74px;
+  margin-left: 5px !important;
+  cursor: grab;
+  touch-action: none;
+}
+
+.card.mb-card:active {
+  cursor: grabbing;
 }
 
 .card.mb-card:first-child {
@@ -665,6 +676,26 @@ html, body {
 
 .card.mb-card.selected {
   transform: translateY(-8px) !important;
+}
+
+.card.mb-card.mb-dragging {
+  opacity: 0.32;
+  transform: scale(0.94);
+}
+
+.card.mb-card.mb-drop-target {
+  transform: translateY(-8px) scale(1.06) !important;
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 0 2.5px var(--gold), 0 10px 24px rgba(229, 184, 92, 0.45) !important;
+}
+
+.mb-drag-ghost {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  margin: 0 !important;
+  transform: translate(-50%, -50%) scale(1.14) rotate(-3deg);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.65), 0 0 0 2px var(--gold) !important;
 }
 
 .card-corner {
