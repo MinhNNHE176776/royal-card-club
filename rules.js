@@ -884,6 +884,407 @@
     }
   };
 
+  // =========================================================================
+  // 5. TIẾN LÊN MIỀN BẮC (Official Northern Vietnamese Rules — Đồng Chất / Đồng Màu)
+  // - Single: Must match EXACT SUIT (except 2 beats any single; 2♠<2♣<2♦<2♥)
+  // - Pair: Must be SAME COLOR (both Red ♥♦ or both Black ♠♣); beats same color only (except Đôi 2)
+  // - Triple: Must match EXACT SAME 3 SUITS (missing same 4th suit)
+  // - Straight (3+, no 2): Must be ALL SAME SUIT (Đồng chất); beats same length + same suit
+  // - Tứ Quý: Beats single 2, Pair of 2s, or smaller Tứ Quý
+  // =========================================================================
+  const TienLenBacRules = {
+    tlRank(rank) { return rank === 2 ? 15 : rank; },
+    cardValue(card) { return this.tlRank(card.rank) * 10 + SUIT_RANK_TL_MB[card.suit]; },
+    sortHand(cards) { return cards.slice().sort((a, b) => this.cardValue(a) - this.cardValue(b)); },
+
+    identifyCombo(cards) {
+      if (!cards || !cards.length) return null;
+      const sorted = this.sortHand(cards);
+      const n = sorted.length;
+      const tlRanks = sorted.map(c => this.tlRank(c.rank));
+      const highCard = sorted[n - 1];
+      const highVal = this.cardValue(highCard);
+
+      // Single
+      if (n === 1) {
+        return {
+          type: 'SINGLE', len: 1, highVal, highRank: tlRanks[0],
+          suit: highCard.suit,
+          label: `Rác ${cardLabel(highCard)}`, cards: sorted
+        };
+      }
+
+      // Pair: Official TLMB requires SAME COLOR (both Red or both Black)
+      if (n === 2 && tlRanks[0] === tlRanks[1]) {
+        const c0 = SUIT_RED[sorted[0].suit], c1 = SUIT_RED[sorted[1].suit];
+        if (c0 !== c1) return null; // Different colors not a valid TLMB pair!
+        const color = c0 ? 'RED' : 'BLACK';
+        return {
+          type: 'PAIR', len: 2, highVal, highRank: tlRanks[0],
+          color,
+          label: `Đôi ${RANK_LABEL[highCard.rank]} ${c0 ? 'Đỏ' : 'Đen'}`, cards: sorted
+        };
+      }
+
+      // Triple: 3 same rank (track suit signature for exact-suit matching)
+      if (n === 3 && tlRanks[0] === tlRanks[2]) {
+        const suitMask = sorted.map(c => c.suit).sort().join('');
+        return {
+          type: 'TRIPLE', len: 3, highVal, highRank: tlRanks[0],
+          suitMask,
+          label: `Sám ${RANK_LABEL[highCard.rank]}`, cards: sorted
+        };
+      }
+
+      // Four of a Kind (Tứ Quý)
+      if (n === 4 && tlRanks[0] === tlRanks[3]) {
+        return {
+          type: 'FOUR_KIND', len: 4, highVal, highRank: tlRanks[0],
+          label: `Tứ Quý ${RANK_LABEL[highCard.rank]}`, cards: sorted
+        };
+      }
+
+      // Straight (3+, NO 2, MUST BE SAME SUIT - Đồng chất!)
+      if (n >= 3 && !tlRanks.includes(15)) {
+        const suit = sorted[0].suit;
+        if (!sorted.every(c => c.suit === suit)) return null;
+        let ok = true;
+        for (let i = 1; i < n; i++) {
+          if (tlRanks[i] !== tlRanks[i - 1] + 1) { ok = false; break; }
+        }
+        if (ok) {
+          return {
+            type: 'STRAIGHT', len: n, highVal, highRank: tlRanks[n - 1],
+            suit,
+            label: `Sảnh ${n} lá ${SUIT_SYMBOL[suit]} (${RANK_LABEL[sorted[0].rank]}→${RANK_LABEL[highCard.rank]})`,
+            cards: sorted
+          };
+        }
+      }
+
+      return null;
+    },
+
+    canBeat(playCombo, tableCombo) {
+      if (!playCombo) return false;
+      if (!tableCombo) return true;
+
+      const isSingle2 = tableCombo.type === 'SINGLE' && tableCombo.highRank === 15;
+      const isPair2 = tableCombo.type === 'PAIR' && tableCombo.highRank === 15;
+
+      // Tứ Quý cuts single 2, Pair of 2s, or smaller Tứ Quý
+      if (playCombo.type === 'FOUR_KIND') {
+        if (isSingle2 || isPair2) return true;
+        if (tableCombo.type === 'FOUR_KIND') return playCombo.highRank > tableCombo.highRank;
+        return false;
+      }
+
+      if (playCombo.type !== tableCombo.type) return false;
+
+      if (playCombo.type === 'SINGLE') {
+        // 2 beats any non-2 regardless of suit; higher 2 beats lower 2 by suit
+        if (playCombo.highRank === 15) {
+          return tableCombo.highRank < 15 || playCombo.highVal > tableCombo.highVal;
+        }
+        // Normal single MUST match exact suit and be higher rank
+        return playCombo.suit === tableCombo.suit && playCombo.highRank > tableCombo.highRank;
+      }
+
+      if (playCombo.type === 'PAIR') {
+        // Đôi 2 beats any non-2 pair regardless of color; Đôi 2 Đỏ > Đôi 2 Đen
+        if (playCombo.highRank === 15) {
+          return tableCombo.highRank < 15 || playCombo.highVal > tableCombo.highVal;
+        }
+        // Normal pair MUST match exact color (Đỏ vs Đỏ, Đen vs Đen)
+        return playCombo.color === tableCombo.color && playCombo.highRank > tableCombo.highRank;
+      }
+
+      if (playCombo.type === 'TRIPLE') {
+        return playCombo.suitMask === tableCombo.suitMask && playCombo.highRank > tableCombo.highRank;
+      }
+
+      if (playCombo.type === 'STRAIGHT') {
+        return playCombo.len === tableCombo.len && playCombo.suit === tableCombo.suit && playCombo.highRank > tableCombo.highRank;
+      }
+
+      return false;
+    },
+
+    isCutPlay(playCombo, tableCombo) {
+      if (!playCombo || !tableCombo || !this.canBeat(playCombo, tableCombo)) return null;
+      if (playCombo.type === 'FOUR_KIND' && tableCombo.type === 'SINGLE' && tableCombo.highRank === 15) {
+        return { label: 'Chặt Heo!', mult: SUIT_RED[tableCombo.cards[0].suit] ? 6 : 3 };
+      }
+      if (playCombo.type === 'FOUR_KIND' && tableCombo.type === 'PAIR' && tableCombo.highRank === 15) {
+        return { label: 'Chặt Đôi Heo!', mult: 10 };
+      }
+      return null;
+    },
+
+    calculatePenalties(hand) {
+      return TienLenRules.calculatePenalties(hand);
+    },
+
+    findValidPlays(hand, tableCombo, mustInclude3S) {
+      const sorted = this.sortHand(hand);
+      const candidates = [];
+      const byRank = {};
+      const bySuit = { S: [], C: [], D: [], H: [] };
+      for (const c of sorted) {
+        const r = this.tlRank(c.rank);
+        if (!byRank[r]) byRank[r] = [];
+        byRank[r].push(c);
+        bySuit[c.suit].push(c);
+      }
+
+      // Singles
+      for (const c of sorted) candidates.push(this.identifyCombo([c]));
+
+      // Same-color pairs, triples, four-of-a-kind
+      for (const r of Object.keys(byRank).map(Number).sort((a, b) => a - b)) {
+        const grp = byRank[r];
+        const reds = grp.filter(c => SUIT_RED[c.suit]);
+        const blacks = grp.filter(c => !SUIT_RED[c.suit]);
+        if (reds.length === 2) candidates.push(this.identifyCombo(reds));
+        if (blacks.length === 2) candidates.push(this.identifyCombo(blacks));
+        if (grp.length === 3) candidates.push(this.identifyCombo(grp));
+        if (grp.length === 4) {
+          candidates.push(this.identifyCombo(grp));
+          // All 4 possible 3-card triples (for exact suitMask match)
+          for (let omit = 0; omit < 4; omit++) {
+            candidates.push(this.identifyCombo(grp.filter((_, idx) => idx !== omit)));
+          }
+        }
+      }
+
+      // Same-suit straights (3..12, no 2)
+      for (const s of SUITS) {
+        const sCards = bySuit[s].filter(c => c.rank !== 2).sort((a, b) => this.tlRank(a.rank) - this.tlRank(b.rank));
+        for (let i = 0; i < sCards.length; i++) {
+          let seq = [sCards[i]];
+          for (let j = i + 1; j < sCards.length; j++) {
+            if (this.tlRank(sCards[j].rank) === this.tlRank(seq[seq.length - 1].rank) + 1) {
+              seq.push(sCards[j]);
+              if (seq.length >= 3) candidates.push(this.identifyCombo(seq.slice()));
+            } else break;
+          }
+        }
+      }
+
+      const seen = new Set();
+      return candidates.filter(combo => {
+        if (!combo) return false;
+        if (mustInclude3S && !combo.cards.some(c => c.rank === 3 && c.suit === 'S')) return false;
+        if (!this.canBeat(combo, tableCombo)) return false;
+        const key = combo.cards.map(c => c.id).join('-');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+  };
+
+  // =========================================================================
+  // 6. SÂM LỐC (Official 10-Card Northern Vietnamese Rules, 2–5 Players)
+  // - NO suit comparison (strictly higher rank required!)
+  // - Straight (3+): A-2-3 is lowest straight (high=3), Q-K-A is highest (high=14); K-A-2 invalid
+  // - Tứ Quý beats single 2 or smaller Tứ Quý
+  // - Ăn Trắng (10 cards): Sảnh Rồng 10 lá, Tứ Quý 2, Đồng Hoa (10 cùng màu), 3 Sám Cô, 5 Đôi
+  // - Báo Sâm: Declare uninterrupted win (+20x per opp, or -20x * opps if blocked)
+  // =========================================================================
+  const SamLocRules = {
+    samRank(rank) { return rank === 2 ? 15 : rank; },
+    sortHand(cards) {
+      return cards.slice().sort((a, b) => (this.samRank(a.rank) - this.samRank(b.rank)) || (SUIT_RANK_TL_MB[a.suit] - SUIT_RANK_TL_MB[b.suit]));
+    },
+
+    identifyCombo(cards) {
+      if (!cards || !cards.length) return null;
+      const sorted = this.sortHand(cards);
+      const n = sorted.length;
+      const sr = sorted.map(c => this.samRank(c.rank));
+      const highRank = sr[n - 1];
+
+      if (n === 1) return { type: 'SINGLE', len: 1, highRank, label: `Rác ${RANK_LABEL[sorted[0].rank]}`, cards: sorted };
+      if (n === 2 && sr[0] === sr[1]) return { type: 'PAIR', len: 2, highRank, label: `Đôi ${RANK_LABEL[sorted[0].rank]}`, cards: sorted };
+      if (n === 3 && sr[0] === sr[2]) return { type: 'TRIPLE', len: 3, highRank, label: `Sám ${RANK_LABEL[sorted[0].rank]}`, cards: sorted };
+      if (n === 4 && sr[0] === sr[3]) return { type: 'FOUR_KIND', len: 4, highRank, label: `Tứ Quý ${RANK_LABEL[sorted[0].rank]}`, cards: sorted };
+
+      // Straight (3..10): supports A-2-3-... (rank A=1, 2=2, 3=3...) and normal 3..A
+      if (n >= 3) {
+        const rawRanks = cards.map(c => c.rank);
+        if (new Set(rawRanks).size !== n) return null;
+
+        // Check normal straight without 2 (3..A)
+        if (!rawRanks.includes(2)) {
+          const asc = rawRanks.slice().sort((a, b) => a - b);
+          let ok = true;
+          for (let i = 1; i < n; i++) if (asc[i] !== asc[i - 1] + 1) { ok = false; break; }
+          if (ok) {
+            const ord = cards.slice().sort((a, b) => a.rank - b.rank);
+            return {
+              type: 'STRAIGHT', len: n, highRank: asc[n - 1],
+              label: `Sảnh ${n} lá (${RANK_LABEL[ord[0].rank]}→${RANK_LABEL[ord[n - 1].rank]})`,
+              cards: ord
+            };
+          }
+        } else {
+          // Straight containing 2: map A->1, 2->2, 3->3... (must start at A or 2, cannot contain K with A-2)
+          const lowMap = r => (r === 14 ? 1 : r);
+          const asc = rawRanks.map(lowMap).sort((a, b) => a - b);
+          let ok = true;
+          for (let i = 1; i < n; i++) if (asc[i] !== asc[i - 1] + 1) { ok = false; break; }
+          // Official Sâm Lốc: K-A-2 is NOT valid (asc max must be < 13)
+          if (ok && asc[n - 1] <= 12) {
+            const ord = cards.slice().sort((a, b) => lowMap(a.rank) - lowMap(b.rank));
+            return {
+              type: 'STRAIGHT', len: n, highRank: asc[n - 1],
+              label: `Sảnh ${n} lá (${RANK_LABEL[ord[0].rank]}→${RANK_LABEL[ord[n - 1].rank]})`,
+              cards: ord
+            };
+          }
+        }
+      }
+      return null;
+    },
+
+    canBeat(playCombo, tableCombo) {
+      if (!playCombo) return false;
+      if (!tableCombo) return true;
+
+      // Tứ Quý beats single 2 or smaller Tứ Quý
+      if (playCombo.type === 'FOUR_KIND') {
+        if (tableCombo.type === 'SINGLE' && tableCombo.highRank === 15) return true;
+        if (tableCombo.type === 'FOUR_KIND') return playCombo.highRank > tableCombo.highRank;
+        return false;
+      }
+
+      if (playCombo.type !== tableCombo.type) return false;
+      if (playCombo.type === 'STRAIGHT' && playCombo.len !== tableCombo.len) return false;
+      // Sâm Lốc: strictly higher rank ONLY (no suit tie-break!)
+      return playCombo.highRank > tableCombo.highRank;
+    },
+
+    isCutPlay(playCombo, tableCombo) {
+      if (!playCombo || !tableCombo || !this.canBeat(playCombo, tableCombo)) return null;
+      if (playCombo.type === 'FOUR_KIND' && tableCombo.type === 'SINGLE' && tableCombo.highRank === 15) {
+        return { label: 'Chặt Heo Sâm!', mult: 15 };
+      }
+      return null;
+    },
+
+    checkInstantWin(cards10) {
+      if (!cards10 || cards10.length !== 10) return null;
+      const counts = {};
+      cards10.forEach(c => { counts[c.rank] = (counts[c.rank] || 0) + 1; });
+
+      // 1. Sảnh Rồng 10 lá
+      if (this.identifyCombo(cards10)?.type === 'STRAIGHT') {
+        return { type: 'SANH_RONG', label: 'Sảnh Rồng 10 lá (Ăn Trắng)', mult: 20 };
+      }
+      // 2. Tứ Quý 2
+      if (counts[2] === 4) {
+        return { type: 'TU_QUY_2', label: 'Tứ Quý 2 (Ăn Trắng)', mult: 20 };
+      }
+      // 3. Đồng Hoa (10 lá cùng màu Đỏ hoặc Đen)
+      if (cards10.every(c => SUIT_RED[c.suit]) || cards10.every(c => !SUIT_RED[c.suit])) {
+        return { type: 'DONG_HOA', label: 'Đồng Hoa 10 lá (Ăn Trắng)', mult: 20 };
+      }
+      // 4. 3 Sám Cô
+      const triples = Object.values(counts).filter(v => v >= 3).length;
+      if (triples >= 3) {
+        return { type: 'BA_SAM_CO', label: '3 Sám Cô (Ăn Trắng)', mult: 20 };
+      }
+      // 5. 5 Đôi
+      const pairs = Object.values(counts).reduce((a, v) => a + Math.floor(v / 2), 0);
+      if (pairs >= 5) {
+        return { type: 'NAM_DOI', label: '5 Đôi (Ăn Trắng)', mult: 20 };
+      }
+      return null;
+    },
+
+    calculatePenalties(hand) {
+      let mult = hand.length;
+      const notes = [];
+      if (hand.length === 10) {
+        mult = 15;
+        notes.push('Cóng (15 lá)');
+      }
+      const twos = hand.filter(c => c.rank === 2).length;
+      if (twos > 0) {
+        mult += twos * 5;
+        notes.push(`Thối ${twos} cây 2 (+${twos * 5}x)`);
+      }
+      const byRank = {};
+      hand.forEach(c => { byRank[c.rank] = (byRank[c.rank] || 0) + 1; });
+      for (const [r, cnt] of Object.entries(byRank)) {
+        if (cnt === 4 && Number(r) !== 2) {
+          mult += 10;
+          notes.push(`Thối Tứ Quý ${RANK_LABEL[r]} (+10x)`);
+        }
+      }
+      return { mult, notes };
+    },
+
+    findValidPlays(hand, tableCombo) {
+      const sorted = this.sortHand(hand);
+      const candidates = [];
+      const byRank = {};
+      for (const c of sorted) {
+        const r = this.samRank(c.rank);
+        if (!byRank[r]) byRank[r] = [];
+        byRank[r].push(c);
+      }
+
+      // Singles, Pairs, Triples, Four-of-a-kind (one representative per rank since suits don't matter)
+      for (const r of Object.keys(byRank).map(Number).sort((a, b) => a - b)) {
+        const grp = byRank[r];
+        candidates.push(this.identifyCombo([grp[0]]));
+        if (grp.length >= 2) candidates.push(this.identifyCombo(grp.slice(0, 2)));
+        if (grp.length >= 3) candidates.push(this.identifyCombo(grp.slice(0, 3)));
+        if (grp.length === 4) candidates.push(this.identifyCombo(grp.slice(0, 4)));
+      }
+
+      // Normal straights (3..A)
+      const byRaw = {};
+      for (const c of sorted) if (!byRaw[c.rank]) byRaw[c.rank] = c;
+      const normalRanks = Object.keys(byRaw).map(Number).filter(r => r !== 2).sort((a, b) => a - b);
+      for (let i = 0; i < normalRanks.length; i++) {
+        let seq = [normalRanks[i]];
+        for (let j = i + 1; j < normalRanks.length; j++) {
+          if (normalRanks[j] === seq[seq.length - 1] + 1) {
+            seq.push(normalRanks[j]);
+            if (seq.length >= 3) candidates.push(this.identifyCombo(seq.map(r => byRaw[r])));
+          } else break;
+        }
+      }
+      // Low straights containing 2 (A-2-3... or 2-3-4...)
+      if (byRaw[2]) {
+        const lowSeq = [14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        for (let i = 0; i <= 1; i++) {
+          let seq = [];
+          for (let j = i; j < lowSeq.length; j++) {
+            if (byRaw[lowSeq[j]]) {
+              seq.push(byRaw[lowSeq[j]]);
+              if (seq.length >= 3 && seq.some(c => c.rank === 2)) {
+                candidates.push(this.identifyCombo(seq.slice()));
+              }
+            } else break;
+          }
+        }
+      }
+
+      const seen = new Set();
+      return candidates.filter(combo => {
+        if (!combo || !this.canBeat(combo, tableCombo)) return false;
+        const key = combo.cards.map(c => c.id).join('-');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+  };
+
   return {
     SUITS,
     SUIT_SYMBOL,
@@ -898,6 +1299,8 @@
     LiengRules,
     BaCayRules,
     MauBinhRules,
-    TienLenRules
+    TienLenRules,
+    TienLenBacRules,
+    SamLocRules
   };
 }));
