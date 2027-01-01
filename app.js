@@ -1073,7 +1073,10 @@
       state.handNumber++;
       const activeList = eligible.slice(0, 4), deck = R.shuffle(R.createDeck52()), players = {};
       activeList.forEach(seat => {
-        const hand13 = deck.splice(0, 13), arranged = R.MauBinhRules.autoArrange(hand13);
+        const hand13 = deck.splice(0, 13);
+        const arranged = seat.isBot
+          ? R.MauBinhRules.autoArrange(hand13)
+          : { chi1: hand13.slice(0, 3), chi2: hand13.slice(3, 8), chi3: hand13.slice(8, 13) };
         players[seat.id] = {
           seatId: seat.id, all: hand13, chi1: arranged.chi1, chi2: arranged.chi2, chi3: arranged.chi3,
           ready: seat.isBot, netChi: 0,
