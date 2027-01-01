@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROYAL CLUB — Liêng • 3 Cây • Mậu Binh • Tiến Lên (N8/WPT Style)</title>
+  <meta name="description" content="Bàn bài Việt Nam chuẩn luật chính thống: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam. Tối đa 6 người, cấp chip tự do, giao diện N8/WPT." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HUD BAR -->
+    <header class="top-hud">
+      <div class="brand-group">
+        <div class="brand-mark">♠</div>
+        <div class="brand-title">
+          <h1>ROYAL CLUB</h1>
+          <span class="brand-sub" id="stakesBadge">Sàn 2K</span>
+        </div>
+      </div>
+
+      <nav class="game-tabs" aria-label="Chọn trò chơi">
+        <button class="game-tab active" data-game="lieng">Liêng <span class="cap-tag">6P</span></button>
+        <button class="game-tab" data-game="bacay">3 Cây <span class="cap-tag">6P</span></button>
+        <button class="game-tab" data-game="maubinh">Mậu Binh <span class="cap-tag">4P</span></button>
+        <button class="game-tab" data-game="tienlen">Tiến Lên <span class="cap-tag">4P</span></button>
+      </nav>
+
+      <div class="hud-actions">
+        <button class="hud-btn" id="btnOnlineModal" title="Mời bạn bè vào phòng Online (tối đa 6 người)">
+          🌐 <span class="btn-txt">Phòng Online</span>
+        </button>
+        <button class="hud-btn gold" id="btnHostModal" title="Cấp chip & quản lý 6 ghế">
+          💰 <span class="btn-txt">Cấp Chip</span>
+        </button>
+        <button class="hud-btn" id="btnRulesModal" title="Luật chơi chính thống">
+          📖 <span class="btn-txt">Luật Chơi</span>
+        </button>
+        <button class="hud-btn icon-only" id="btnThemeCycle" title="Đổi màu mặt bàn (Emerald / Crimson / Navy)">🎨</button>
+        <button class="hud-btn icon-only" id="btnSfxToggle" title="Bật / Tắt âm thanh">🔊</button>
+      </div>
+    </header>
+
+    <!-- MAIN CASINO TABLE STAGE -->
+    <main class="table-stage">
+      <div class="casino-table">
+        <div class="table-felt">
+          <div class="table-watermark">
+            <div class="wm-main" id="wmMain">LIÊNG • 6-MAX</div>
+            <div class="wm-sub">ROYAL CLUB • OFFICIAL RULES</div>
+          </div>
+
+          <div class="table-center">
+            <div class="pot-pill" id="potDisplay" style="display:none;">
+              <span class="chip-dot"></span>
+              <span class="pot-label">POT</span>
+              <span class="pot-value tabular" id="potValue">0</span>
+            </div>
+            <div class="center-cards-zone" id="centerCardsZone"></div>
+            <div class="center-banner" id="centerBanner">Đang khởi tạo bàn chơi...</div>
+          </div>
+        </div>
+
+        <!-- 6-SEAT PODS -->
+        <div id="seatsLayer"></div>
+      </div>
+    </main>
+
+    <!-- HERO 13-CARD OVERLAY (TIẾN LÊN / MẬU BINH) -->
+    <section class="hero-hand-tray" id="heroTray"></section>
+
+    <!-- BOTTOM ACTION DOCK -->
+    <footer class="action-dock">
+      <div class="dock-left" id="dockLeft"></div>
+      <div class="dock-controls" id="dockControls"></div>
+    </footer>
+  </div>
+
+  <!-- ONLINE P2P ROOM MODAL -->
+  <div class="modal-backdrop" id="onlineModal" role="dialog" aria-modal="true" aria-label="Phòng Online 6 người">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>🌐 PHÒNG ONLINE P2P (TỐI ĐA 6 NGƯỜI)</h2>
+        <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="onlineModalBody"></div>
+    </div>
+  </div>
+
+  <!-- HOST CHIP MANAGER MODAL -->
+  <div class="modal-backdrop" id="hostModal" role="dialog" aria-modal="true" aria-label="Quản lý Chip và Bàn 6 người">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>💰 CẤP CHIP & QUẢN LÝ BÀN (TỐI ĐA 6 NGƯỜI)</h2>
+        <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="hostModalBody"></div>
+    </div>
+  </div>
+
+  <!-- OFFICIAL RULES MODAL -->
+  <div class="modal-backdrop" id="rulesModal" role="dialog" aria-modal="true" aria-label="Luật chơi chính thống">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>📖 LUẬT CHƠI CHÍNH THỐNG — 4 BỘ MÔN</h2>
+        <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rules-section">
+          <h3>1. LIÊNG (Bộ 52 lá • Tối đa 6 người)</h3>
+          <ul>
+            <li><strong>Thứ tự mạnh → yếu:</strong> <strong>Sáp</strong> (3 lá đồng số: AAA &gt; ... &gt; 222) &gt; <strong>Liêng</strong> (3 lá liên tiếp: Q-K-A &gt; ... &gt; A-2-3; K-A-2 không phải Liêng) &gt; <strong>Ảnh / Ba Tây</strong> (3 lá J, Q, K) &gt; <strong>Điểm</strong> (tổng mod 10: 9 điểm cao nhất, 0 điểm là Bù; A=1, 10/J/Q/K=0).</li>
+            <li><strong>Phân định hòa:</strong> So lá bài lớn nhất (A &gt; K &gt; ... &gt; 2), nếu cùng số so chất <strong>Rô ♦ &gt; Cơ ♥ &gt; Chuồn ♣ &gt; Bích ♠</strong>.</li>
+            <li><strong>Vòng cược:</strong> Đặt tiền sàn (Ante) rồi lần lượt Úp bài / Xem / Theo / Tố / Tất tay (All-In) theo phong cách Poker N8/WPT.</li>
+          </ul>
+        </div>
+        <div class="rules-section">
+          <h3>2. 3 CÂY / BA CÂY (Bộ 36 lá A–9 • Tối đa 6 người • Cầm Chương)</h3>
+          <ul>
+            <li><strong>Bộ bài:</strong> Chỉ dùng 36 lá gồm <strong>A, 2, 3, 4, 5, 6, 7, 8, 9</strong> (bỏ 10, J, Q, K).</li>
+            <li><strong>Tính điểm:</strong> Tổng 3 lá lấy hàng đơn vị (A=1). Tổng chia hết cho 10 là <strong>10 điểm (Mười — lớn nhất)</strong>, thấp nhất là 1 điểm.</li>
+            <li><strong>So chất &amp; lá khi bằng điểm:</strong> So chất lớn nhất trong 3 lá: <strong>Rô ♦ &gt; Cơ ♥ &gt; Chuồn ♣ &gt; Bích ♠</strong>. Cùng chất so giá trị: <strong>A &gt; 9 &gt; 8 &gt; ... &gt; 2</strong> (vì vậy <strong>A♦</strong> là lá mạnh nhất).</li>
+            <li><strong>Cầm Chương:</strong> Người chơi (Con) đặt cược đấu trực tiếp với Chương. Con thắng Chương bằng <strong>10 điểm</strong> sẽ lên Cầm Chương ván kế tiếp.</li>
+          </ul>
+        </div>
+        <div class="rules-section">
+          <h3>3. MẬU BINH / BINH XẬP XÁM (Bộ 52 lá • Tối đa 4 người/bàn)</h3>
+          <ul>
+            <li><strong>Xếp bài:</strong> Chia 13 lá xếp thành 3 Chi: <strong>Chi Đầu (3 lá)</strong>, <strong>Chi Giữa (5 lá)</strong>, <strong>Chi Cuối (5 lá)</strong>. Bắt buộc <strong>Chi Cuối ≥ Chi Giữa ≥ Chi Đầu</strong>; nếu sai sẽ bị <strong>Binh Lủng</strong> (thua x2 toàn bộ chi).</li>
+            <li><strong>Độ mạnh Chi 5 lá:</strong> Thùng Phá Sảnh &gt; Tứ Quý &gt; Cù Lũ &gt; Thùng &gt; Sảnh (10-A lớn nhất, A-2-3-4-5 là Sảnh nhì) &gt; Sám Cô &gt; Thú (2 đôi) &gt; Đôi &gt; Mậu Thầu.</li>
+            <li><strong>Mậu Binh Ăn Trắng:</strong> Sảnh Rồng Đồng Hoa (+24 chi), Sảnh Rồng (+12 chi), Năm Đôi 1 Sám / Lục Phé Bôn / Ba Thùng / Ba Sảnh (+6 chi).</li>
+            <li><strong>Thưởng Hàng Đặc Biệt &amp; Sập Hầm:</strong> Sám Cô chi đầu (+3 chi), Cù Lũ chi giữa (+2 chi), Tứ Quý chi cuối (+4) / chi giữa (+8), Thùng Phá Sảnh chi cuối (+5) / chi giữa (+10). Thua cả 3 chi bị <strong>Sập Hầm (x2)</strong>.</li>
+          </ul>
+        </div>
+        <div class="rules-section">
+          <h3>4. TIẾN LÊN MIỀN NAM (Bộ 52 lá • Tối đa 4 người/bàn)</h3>
+          <ul>
+            <li><strong>Thứ tự bài:</strong> 3 &lt; 4 &lt; ... &lt; A &lt; <strong>2 (Heo)</strong>. Thứ tự chất: <strong>♠ Bích &lt; ♣ Chuồn &lt; ♦ Rô &lt; ♥ Cơ</strong>.</li>
+            <li><strong>Vòng đầu:</strong> Ai giữ <strong>3♠</strong> đánh trước và phải có 3♠ trong lượt mở. Các ván sau người thắng ván trước đánh trước.</li>
+            <li><strong>Luật Chặt Hàng:</strong> <strong>3 Đôi Thông</strong> chặt 1 cây 2; <strong>Tứ Quý</strong> chặt 1 cây 2, Đôi 2, hoặc 3 Đôi Thông; <strong>4 Đôi Thông</strong> chặt 1 cây 2, Đôi 2, 3 Đôi Thông, hoặc Tứ Quý. Chặt Heo được cộng chip ngay lập tức (2 đen +3x, 2 đỏ +6x).</li>
+            <li><strong>Ăn Trắng &amp; Phạt Cuối Ván:</strong> Ăn trắng ngay với Tứ Quý 2, Sảnh Rồng (3→A), 5 Đôi Thông, 6 Đôi. Cuối ván phạt đếm lá, <strong>Cóng (x2)</strong> nếu còn đủ 13 lá, và phạt <strong>Thối 2 / Thối Tứ Quý</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST STACK -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="rules.js"></script>
+  <script src="net.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
