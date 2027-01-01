@@ -1,7 +1,7 @@
 /**
  * ROYAL CLUB — PeerJS WebRTC P2P Public Room Manager (Auto Host-or-Guest)
- * Fixed public rooms per game: lieng-1, lieng-2, bacay-1, bacay-2, maubinh-1, maubinh-2, tienlen-1, tienlen-2.
- * First player to enter a room becomes Host; subsequent players automatically connect as Guests!
+ * Includes: Explicit LEAVE signal (on leave/tab close), 2.5s Heartbeat PING/PONG
+ * with 6.5s dead-peer auto-cleanup, ICE state monitoring, and Host Kick support.
  */
 (function (root) {
   'use strict';
@@ -15,11 +15,12 @@
 
   const Net = {
     mode: 'offline', // 'offline' | 'host' | 'guest'
-    roomKey: null,   // e.g. 'maubinh-1'
+    roomKey: null,
     mySeatId: 0,
     peer: null,
     hostConn: null,
-    guestConns: new Map(), // peerId -> { conn, seatId, name }
+    guestConns: new Map(), // peerId -> { conn, seatId, name, lastSeen }
+    hbTimer: null,
     statusText: 'Sảnh Chờ',
     callbacks: {},
 
@@ -29,6 +30,17 @@
 
     init(cbs) {
       this.callbacks = cbs || {};
+      // Notify Host immediately when closing/reloading tab
+      window.addEventListener('beforeunload', () => this._sendLeaveBeacon());
+      window.addEventListener('pagehide', () => this._sendLeaveBeacon());
+    },
+
+    _sendLeaveBeacon() {
+      try {
+        if (this.mode === 'guest' && this.hostConn && this.hostConn.open) {
+          this.hostConn.send({ type: 'LEAVE' });
+        }
+      } catch (_) {}
     },
 
     getInviteUrl() {
@@ -51,33 +63,71 @@
       }
     },
 
+    _stopHeartbeat() {
+      if (this.hbTimer) {
+        clearInterval(this.hbTimer);
+        this.hbTimer = null;
+      }
+    },
+
+    _startHostHeartbeat() {
+      this._stopHeartbeat();
+      this.hbTimer = setInterval(() => {
+        if (this.mode !== 'host') return;
+        const now = Date.now();
+        const deadPeers = [];
+        this.guestConns.forEach((g, peerId) => {
+          if (!g.conn || !g.conn.open || (now - g.lastSeen > 6500)) {
+            deadPeers.push(peerId);
+          } else {
+            try { g.conn.send({ type: 'PING', t: now }); } catch (_) { deadPeers.push(peerId); }
+          }
+        });
+        deadPeers.forEach(pid => this._handleGuestLeft(pid));
+      }, 2500);
+    },
+
     disconnect(silent = false) {
-      try {
-        this.guestConns.forEach(g => { try { g.conn.close(); } catch (_) {} });
-        this.guestConns.clear();
-        if (this.hostConn) { try { this.hostConn.close(); } catch (_) {} this.hostConn = null; }
-        if (this.peer) { try { this.peer.destroy(); } catch (_) {} this.peer = null; }
-      } catch (_) {}
+      this._stopHeartbeat();
+      this._sendLeaveBeacon();
+      const oldHostConn = this.hostConn;
+      const oldPeer = this.peer;
+      this.guestConns.forEach(g => { try { g.conn.close(); } catch (_) {} });
+      this.guestConns.clear();
+      this.hostConn = null;
+      this.peer = null;
       this.mode = 'offline';
       this.roomKey = null;
       this.mySeatId = 0;
       this.statusText = 'Sảnh Chờ';
+
+      // Delay closing/destroying slightly (80ms) so LEAVE packet flushes cleanly over WebRTC!
+      setTimeout(() => {
+        try { if (oldHostConn) oldHostConn.close(); } catch (_) {}
+        try { if (oldPeer) oldPeer.destroy(); } catch (_) {}
+      }, 80);
+
       if (!silent && this.callbacks.onStatusChange) this.callbacks.onStatusChange();
     },
 
-    /**
-     * Enter a fixed public room (e.g. 'maubinh-1'):
-     * 1. Try claiming the deterministic Peer ID (PEER_PREFIX + roomKey).
-     * 2. If open -> we are the Host of this room!
-     * 3. If 'unavailable-id' -> a Host already exists -> seamlessly join as Guest!
-     */
+    kickSeat(seatId) {
+      if (this.mode !== 'host') return;
+      let targetPeer = null;
+      this.guestConns.forEach((g, pid) => { if (g.seatId === seatId) targetPeer = pid; });
+      if (targetPeer) {
+        const g = this.guestConns.get(targetPeer);
+        try { if (g && g.conn && g.conn.open) g.conn.send({ type: 'KICKED', reason: 'Chủ phòng đã mời bạn ra khỏi bàn.' }); } catch (_) {}
+        setTimeout(() => { try { g && g.conn && g.conn.close(); } catch (_) {} }, 60);
+        this._handleGuestLeft(targetPeer);
+      }
+    },
+
     enterPublicRoom(roomKey, playerName) {
       const cleanName = (playerName || 'Người chơi').trim().slice(0, 16) || 'Người chơi';
       this.disconnect(true);
       this.roomKey = roomKey;
 
       if (!this.isAvailable()) {
-        // Offline / CSP fallback: run locally as Host
         this.mode = 'offline';
         this.mySeatId = 0;
         this.statusText = `Phòng ${roomKey} (Offline)`;
@@ -101,6 +151,7 @@
         this.mode = 'host';
         this.mySeatId = 0;
         this.statusText = `Host • ${roomKey}`;
+        this._startHostHeartbeat();
         if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, true);
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
       });
@@ -108,6 +159,15 @@
       peer.on('connection', (conn) => {
         conn.on('open', () => {
           conn.on('data', (msg) => this._handleHostReceive(conn, msg));
+          // Monitor underlying WebRTC ICE connection state for instant disconnect detection
+          if (conn.peerConnection) {
+            conn.peerConnection.addEventListener('iceconnectionstatechange', () => {
+              const st = conn.peerConnection && conn.peerConnection.iceConnectionState;
+              if (st === 'disconnected' || st === 'failed' || st === 'closed') {
+                this._handleGuestLeft(conn.peer);
+              }
+            });
+          }
         });
         conn.on('close', () => this._handleGuestLeft(conn.peer));
         conn.on('error', () => this._handleGuestLeft(conn.peer));
@@ -115,7 +175,6 @@
 
       peer.on('error', (err) => {
         if (err && err.type === 'unavailable-id' && !fellBackToGuest) {
-          // Room already has a Host -> join as Guest!
           fellBackToGuest = true;
           try { peer.destroy(); } catch (_) {}
           this.peer = null;
@@ -142,7 +201,7 @@
       this.peer = peer;
 
       peer.on('open', () => {
-        const conn = peer.connect(PEER_PREFIX + roomKey, { reliable: true });
+        const conn = peer.connect(PEER_PREFIX + codeSafe(roomKey), { reliable: true });
         this.hostConn = conn;
 
         const timeout = setTimeout(() => {
@@ -160,8 +219,12 @@
 
         conn.on('data', (msg) => {
           if (!msg || typeof msg !== 'object') return;
-          if (msg.type === 'REJECT') {
-            if (this.callbacks.onError) this.callbacks.onError(msg.reason || 'Phòng đã đầy!');
+          if (msg.type === 'PING') {
+            try { conn.send({ type: 'PONG', t: msg.t }); } catch (_) {}
+            return;
+          }
+          if (msg.type === 'REJECT' || msg.type === 'KICKED') {
+            if (this.callbacks.onError) this.callbacks.onError(msg.reason || 'Đã rời khỏi phòng.');
             this.disconnect();
             if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
             return;
@@ -208,6 +271,16 @@
 
     _handleHostReceive(conn, msg) {
       if (!msg || typeof msg !== 'object') return;
+      const existing = this.guestConns.get(conn.peer);
+      if (existing) existing.lastSeen = Date.now();
+
+      if (msg.type === 'PONG') return;
+      if (msg.type === 'LEAVE') {
+        this._handleGuestLeft(conn.peer);
+        try { conn.close(); } catch (_) {}
+        return;
+      }
+
       if (msg.type === 'JOIN') {
         if (!this.callbacks.onHostAssignSeat) return;
         const seatId = this.callbacks.onHostAssignSeat(conn.peer, msg.name);
@@ -216,7 +289,7 @@
           setTimeout(() => { try { conn.close(); } catch (_) {} }, 300);
           return;
         }
-        this.guestConns.set(conn.peer, { conn, seatId, name: msg.name });
+        this.guestConns.set(conn.peer, { conn, seatId, name: msg.name, lastSeen: Date.now() });
         conn.send({ type: 'WELCOME', seatId });
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
         if (this.callbacks.onHostBroadcastNeeded) this.callbacks.onHostBroadcastNeeded();
@@ -262,6 +335,8 @@
       });
     }
   };
+
+  function codeSafe(k) { return String(k || '').trim().toLowerCase(); }
 
   root.CardNet = Net;
 }(window));
