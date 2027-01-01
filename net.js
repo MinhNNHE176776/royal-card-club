@@ -1,32 +1,26 @@
 /**
- * ROYAL CLUB — PeerJS WebRTC P2P Multiplayer Manager (Host-Authoritative Star Topology)
- * Zero backend required. Up to 6 players (1 Host + up to 5 Guests) via Room Code or Invite Link.
+ * ROYAL CLUB — PeerJS WebRTC P2P Public Room Manager (Auto Host-or-Guest)
+ * Fixed public rooms per game: lieng-1, lieng-2, bacay-1, bacay-2, maubinh-1, maubinh-2, tienlen-1, tienlen-2.
+ * First player to enter a room becomes Host; subsequent players automatically connect as Guests!
  */
 (function (root) {
   'use strict';
 
-  const PEER_PREFIX = 'royalclub-vn-';
+  const PEER_PREFIX = 'royalclub-pub-v1-';
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' }
   ];
 
-  function genCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let s = '';
-    for (let i = 0; i < 5; i++) s += chars[Math.floor(Math.random() * chars.length)];
-    return s;
-  }
-
   const Net = {
     mode: 'offline', // 'offline' | 'host' | 'guest'
-    roomCode: null,
+    roomKey: null,   // e.g. 'maubinh-1'
     mySeatId: 0,
     peer: null,
     hostConn: null,
     guestConns: new Map(), // peerId -> { conn, seatId, name }
-    statusText: 'Chế độ Offline (Chơi với AI)',
+    statusText: 'Sảnh Chờ',
     callbacks: {},
 
     isAvailable() {
@@ -38,17 +32,20 @@
     },
 
     getInviteUrl() {
-      if (!this.roomCode) return window.location.href;
+      if (!this.roomKey) return window.location.href;
       const u = new URL(window.location.href);
-      u.searchParams.set('room', this.roomCode);
+      u.searchParams.set('room', this.roomKey);
       return u.toString();
     },
 
-    getRoomCodeFromUrl() {
+    getRoomKeyFromUrl() {
       try {
         const u = new URL(window.location.href);
         const r = u.searchParams.get('room');
-        return r ? r.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) : null;
+        if (!r) return null;
+        const clean = r.trim().toLowerCase();
+        if (/^(lieng|bacay|maubinh|tienlen)-[12]$/.test(clean)) return clean;
+        return null;
       } catch (_) {
         return null;
       }
@@ -62,34 +59,49 @@
         if (this.peer) { try { this.peer.destroy(); } catch (_) {} this.peer = null; }
       } catch (_) {}
       this.mode = 'offline';
-      this.roomCode = null;
+      this.roomKey = null;
       this.mySeatId = 0;
-      this.statusText = 'Chế độ Offline (Chơi với AI)';
+      this.statusText = 'Sảnh Chờ';
       if (!silent && this.callbacks.onStatusChange) this.callbacks.onStatusChange();
     },
 
-    createRoom(hostName) {
+    /**
+     * Enter a fixed public room (e.g. 'maubinh-1'):
+     * 1. Try claiming the deterministic Peer ID (PEER_PREFIX + roomKey).
+     * 2. If open -> we are the Host of this room!
+     * 3. If 'unavailable-id' -> a Host already exists -> seamlessly join as Guest!
+     */
+    enterPublicRoom(roomKey, playerName) {
+      const cleanName = (playerName || 'Người chơi').trim().slice(0, 16) || 'Người chơi';
+      this.disconnect(true);
+      this.roomKey = roomKey;
+
       if (!this.isAvailable()) {
-        if (this.callbacks.onError) this.callbacks.onError('Chế độ Online cần mở trên link web thật (GitHub Pages) để tải PeerJS WebRTC.');
+        // Offline / CSP fallback: run locally as Host
+        this.mode = 'offline';
+        this.mySeatId = 0;
+        this.statusText = `Phòng ${roomKey} (Offline)`;
+        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, false);
+        if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
         return;
       }
-      this.disconnect(true);
-      const code = genCode();
-      this.roomCode = code;
-      this.mode = 'host';
-      this.mySeatId = 0;
-      this.statusText = `Đang tạo phòng ${code}...`;
+
+      this.statusText = `Đang vào phòng...`;
       if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
 
-      const peer = new window.Peer(PEER_PREFIX + code, {
+      const targetPeerId = PEER_PREFIX + roomKey;
+      const peer = new window.Peer(targetPeerId, {
         debug: 1,
         config: { iceServers: ICE_SERVERS }
       });
       this.peer = peer;
+      let fellBackToGuest = false;
 
       peer.on('open', () => {
-        this.statusText = `Host Phòng #${code} (Đang mở)`;
-        if (this.callbacks.onHostReady) this.callbacks.onHostReady(code, hostName);
+        this.mode = 'host';
+        this.mySeatId = 0;
+        this.statusText = `Host • ${roomKey}`;
+        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, true);
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
       });
 
@@ -102,29 +114,25 @@
       });
 
       peer.on('error', (err) => {
-        const msg = err && err.type === 'unavailable-id'
-          ? 'Mã phòng bị trùng, vui lòng bấm Tạo Phòng lại.'
-          : `Lỗi kết nối P2P: ${err ? err.type || err.message : 'không xác định'}`;
-        if (this.callbacks.onError) this.callbacks.onError(msg);
+        if (err && err.type === 'unavailable-id' && !fellBackToGuest) {
+          // Room already has a Host -> join as Guest!
+          fellBackToGuest = true;
+          try { peer.destroy(); } catch (_) {}
+          this.peer = null;
+          this._joinAsGuest(roomKey, cleanName);
+          return;
+        }
+        if (this.callbacks.onError) {
+          this.callbacks.onError(`Lỗi kết nối phòng (${err ? err.type || err.message : 'mạng'}).`);
+        }
         this.disconnect();
       });
     },
 
-    joinRoom(rawCode, playerName) {
-      if (!this.isAvailable()) {
-        if (this.callbacks.onError) this.callbacks.onError('Chế độ Online cần mở trên link web thật (GitHub Pages) để tải PeerJS WebRTC.');
-        return;
-      }
-      const code = (rawCode || '').trim().toUpperCase().replace(/^RC-/, '').replace(/[^A-Z0-9]/g, '');
-      if (!code || code.length < 4) {
-        if (this.callbacks.onError) this.callbacks.onError('Vui lòng nhập mã phòng hợp lệ!');
-        return;
-      }
-
-      this.disconnect(true);
-      this.roomCode = code;
+    _joinAsGuest(roomKey, playerName) {
       this.mode = 'guest';
-      this.statusText = `Đang kết nối phòng #${code}...`;
+      this.roomKey = roomKey;
+      this.statusText = `Đang kết nối vào phòng...`;
       if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
 
       const peer = new window.Peer(undefined, {
@@ -134,33 +142,34 @@
       this.peer = peer;
 
       peer.on('open', () => {
-        const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+        const conn = peer.connect(PEER_PREFIX + roomKey, { reliable: true });
         this.hostConn = conn;
 
         const timeout = setTimeout(() => {
           if (!conn.open) {
-            if (this.callbacks.onError) this.callbacks.onError(`Không tìm thấy phòng #${code} hoặc Host đã đóng phòng.`);
+            if (this.callbacks.onError) this.callbacks.onError('Không kết nối được tới chủ phòng. Hãy thử vào lại!');
             this.disconnect();
+            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
           }
         }, 10000);
 
         conn.on('open', () => {
           clearTimeout(timeout);
-          this.statusText = `Đang vào phòng #${code}...`;
-          conn.send({ type: 'JOIN', name: (playerName || 'Khách').trim().slice(0, 16) });
+          conn.send({ type: 'JOIN', name: playerName });
         });
 
         conn.on('data', (msg) => {
           if (!msg || typeof msg !== 'object') return;
           if (msg.type === 'REJECT') {
-            if (this.callbacks.onError) this.callbacks.onError(msg.reason || 'Phòng đã đầy (6/6 người).');
+            if (this.callbacks.onError) this.callbacks.onError(msg.reason || 'Phòng đã đầy!');
             this.disconnect();
+            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
             return;
           }
           if (msg.type === 'WELCOME') {
             this.mySeatId = msg.seatId;
-            this.statusText = `Phòng #${code} • Ghế ${msg.seatId + 1}`;
-            if (this.callbacks.onGuestJoined) this.callbacks.onGuestJoined(msg.seatId, code);
+            this.statusText = `Ghế ${msg.seatId + 1} • ${roomKey}`;
+            if (this.callbacks.onGuestJoined) this.callbacks.onGuestJoined(msg.seatId, roomKey);
             if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
             return;
           }
@@ -175,22 +184,25 @@
 
         conn.on('close', () => {
           if (this.mode === 'guest') {
-            if (this.callbacks.onError) this.callbacks.onError('Host đã đóng phòng hoặc mất kết nối.');
+            if (this.callbacks.onError) this.callbacks.onError('Chủ phòng đã rời bàn. Bạn đã quay về Sảnh Chờ.');
             this.disconnect();
+            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
           }
         });
 
         conn.on('error', () => {
           if (this.mode === 'guest') {
-            if (this.callbacks.onError) this.callbacks.onError('Mất kết nối tới Host.');
+            if (this.callbacks.onError) this.callbacks.onError('Mất kết nối tới chủ phòng.');
             this.disconnect();
+            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
           }
         });
       });
 
       peer.on('error', (err) => {
-        if (this.callbacks.onError) this.callbacks.onError(`Không thể vào phòng #${code}: ${err ? err.type || err.message : ''}`);
+        if (this.callbacks.onError) this.callbacks.onError(`Lỗi vào phòng: ${err ? err.type || err.message : ''}`);
         this.disconnect();
+        if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
       });
     },
 
@@ -200,7 +212,7 @@
         if (!this.callbacks.onHostAssignSeat) return;
         const seatId = this.callbacks.onHostAssignSeat(conn.peer, msg.name);
         if (seatId === null || seatId === undefined) {
-          conn.send({ type: 'REJECT', reason: 'Phòng đã đủ 6/6 người chơi thật!' });
+          conn.send({ type: 'REJECT', reason: 'Phòng này đã đủ người chơi!' });
           setTimeout(() => { try { conn.close(); } catch (_) {} }, 300);
           return;
         }
