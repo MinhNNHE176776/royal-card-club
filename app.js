@@ -523,10 +523,10 @@
           };
         } else if (rd.game === 'maubinh') {
           const step = rd.revealStep || 0;
-          // GDD F-07: Compare from Chi Cuối (step 1) -> Chi Giữa (step 2) -> Chi Đầu (step 3)
-          const r3 = isSelf || isShowdown || step >= 1;
+          // Compare order: Chi Đầu (step 1) -> Chi Giữa (step 2) -> Chi Cuối (step 3)
+          const r1 = isSelf || isShowdown || step >= 1;
           const r2 = isSelf || isShowdown || step >= 2;
-          const r1 = isSelf || isShowdown || step >= 3;
+          const r3 = isSelf || isShowdown || step >= 3;
           safePlayers[sid] = {
             seatId: p.seatId,
             ready: p.ready,
@@ -667,8 +667,8 @@
       }
       if (state.round.game === 'maubinh' && state.round.phase === 'comparing' && state.round.revealStep !== prevRound.revealStep && state.round.revealStep >= 1 && state.round.revealStep <= 3) {
         SFX.card();
-        // Step 1 = Chi Cuối (index 2), Step 2 = Chi Giữa (index 1), Step 3 = Chi Đầu (index 0)
-        const idx = 3 - state.round.revealStep;
+        // Step 1 = Chi Đầu (index 0), Step 2 = Chi Giữa (index 1), Step 3 = Chi Cuối (index 2)
+        const idx = state.round.revealStep - 1;
         (state.round.order || []).forEach(sid => {
           const sc = state.round.players?.[sid]?.chiScores?.[idx] || 0;
           if (sc !== 0) FX.floatAmount(sid, sc * state.baseBet);
@@ -1355,14 +1355,14 @@
         });
       };
 
-      // Step 1: Chi Cuối (5 lá)
-      runStep(1, 2, '🃏 SO CHI CUỐI (5 lá)...');
+      // Step 1: Chi Đầu (3 lá)
+      runStep(1, 0, '🃏 SO CHI ĐẦU (3 lá)...');
 
       // Step 2: Chi Giữa (5 lá)
       schedule(() => runStep(2, 1, '🃏 SO CHI GIỮA (5 lá)...'), 1900);
 
-      // Step 3: Chi Đầu (3 lá)
-      schedule(() => runStep(3, 0, '🃏 SO CHI ĐẦU (3 lá)...'), 3800);
+      // Step 3: Chi Cuối (5 lá)
+      schedule(() => runStep(3, 2, '🃏 SO CHI CUỐI (5 lá)...'), 3800);
 
       // Step 4: Final Settlement (F-08 Kết quả)
       schedule(() => {
@@ -1446,9 +1446,9 @@
               ${pr.note ? `<div style="font-size:11px;color:var(--gold);margin-top:2px;">✨ ${pr.note}</div>` : ''}
             </div>
             <div class="mb-pair-chis">
-              <span class="mb-pair-pill ${clsChi(pr.chi3)}">Cuối ${fmtChi(pr.chi3)}</span>
-              <span class="mb-pair-pill ${clsChi(pr.chi2)}">Giữa ${fmtChi(pr.chi2)}</span>
               <span class="mb-pair-pill ${clsChi(pr.chi1)}">Đầu ${fmtChi(pr.chi1)}</span>
+              <span class="mb-pair-pill ${clsChi(pr.chi2)}">Giữa ${fmtChi(pr.chi2)}</span>
+              <span class="mb-pair-pill ${clsChi(pr.chi3)}">Cuối ${fmtChi(pr.chi3)}</span>
               <span class="mb-pair-pill ${clsChi(pr.total)}">= ${fmtChi(pr.total)} chi</span>
             </div>
           </div>
@@ -1467,7 +1467,7 @@
             <button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>
           </div>
         ` : ''}
-        <div style="font-size:11.5px;font-weight:800;color:var(--gold);margin:8px 0 6px;">SO CHI THEO TỪNG ĐỐI THỦ (CUỐI → GIỮA → ĐẦU)</div>
+        <div style="font-size:11.5px;font-weight:800;color:var(--gold);margin:8px 0 6px;">SO CHI THEO TỪNG ĐỐI THỦ (ĐẦU → GIỮA → CUỐI)</div>
         <div class="mb-pair-list">${myPairsHTML}</div>
         <div style="font-size:11.5px;font-weight:800;color:var(--gold);margin:14px 0 6px;">BẢNG TỔNG KẾT CẢ BÀN</div>
         <div class="mb-pair-list">${allRows}</div>
@@ -1955,9 +1955,9 @@
             };
             let rankNote = p.tag || '';
             if (rd.phase === 'comparing' && step >= 1 && step <= 3) {
-              const arr = step === 1 ? p.chi3 : step === 2 ? p.chi2 : p.chi1;
+              const arr = step === 1 ? p.chi1 : step === 2 ? p.chi2 : p.chi3;
               if (arr && arr.every(Boolean)) {
-                const ev = step === 3 ? R.MauBinhRules.evaluateThree(arr) : R.MauBinhRules.evaluateFive(arr);
+                const ev = step === 1 ? R.MauBinhRules.evaluateThree(arr) : R.MauBinhRules.evaluateFive(arr);
                 rankNote = ev.label;
               }
             }
@@ -1967,9 +1967,9 @@
                   <span>${seat.name}</span>
                   <span style="color:var(--gold);" class="tabular">${fmtChips(seat.chips)}</span>
                 </div>
-                ${mkRow(3, 0, p.chi1)}
+                ${mkRow(1, 0, p.chi1)}
                 ${mkRow(2, 1, p.chi2)}
-                ${mkRow(1, 2, p.chi3)}
+                ${mkRow(3, 2, p.chi3)}
                 <div class="mb-opp-rank">${rankNote}</div>
               </div>`;
           }).join('')}
@@ -2058,9 +2058,9 @@
           ${sp ? `<div class="seat-status-tag tag-win" style="text-align:center;">✨ MẬU BINH ĂN TRẮNG: ${sp.label} (+${sp.chiBonus} chi/người)</div>` : ''}
           ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu (không thể chốt cho đến khi hợp lệ)</div>` : ''}
           ${suggestBarHTML}
-          ${renderChiRow(3, 0, 'chi1', 'Chi Đầu', 3, p.chi1, val.e1, c2LtC1 ? 'Lớn hơn Chi Giữa' : '')}
+          ${renderChiRow(1, 0, 'chi1', 'Chi Đầu', 3, p.chi1, val.e1, c2LtC1 ? 'Lớn hơn Chi Giữa' : '')}
           ${renderChiRow(2, 1, 'chi2', 'Chi Giữa', 5, p.chi2, val.e2, c2LtC1 ? 'Nhỏ hơn Chi Đầu' : (c3LtC2 ? 'Lớn hơn Chi Cuối' : ''))}
-          ${renderChiRow(1, 2, 'chi3', 'Chi Cuối', 5, p.chi3, val.e3, c3LtC2 ? 'Nhỏ hơn Chi Giữa' : '')}
+          ${renderChiRow(3, 2, 'chi3', 'Chi Cuối', 5, p.chi3, val.e3, c3LtC2 ? 'Nhỏ hơn Chi Giữa' : '')}
         </div>`;
       return;
     }
@@ -2171,11 +2171,11 @@
     if (state.game === 'maubinh') {
       const heroP = rd.players[me];
       if (rd.phase === 'comparing') {
-        const stepLabel = rd.revealStep === 1 ? 'Đang so Chi Cuối (5 lá)...' : rd.revealStep === 2 ? 'Đang so Chi Giữa (5 lá)...' : 'Đang so Chi Đầu (3 lá)...';
+        const stepLabel = rd.revealStep === 1 ? 'Đang so Chi Đầu (3 lá)...' : rd.revealStep === 2 ? 'Đang so Chi Giữa (5 lá)...' : 'Đang so Chi Cuối (5 lá)...';
         leftEl.innerHTML = `
           <div class="hero-hand-summary">
             <span class="hero-strength-label">🃏 ${stepLabel}</span>
-            <span class="hero-hint-sub">Lật từng Chi theo thứ tự Cuối → Giữa → Đầu</span>
+            <span class="hero-hint-sub">Lật từng Chi theo thứ tự Đầu → Giữa → Cuối</span>
           </div>`;
         ctrlEl.innerHTML = `<span class="hero-hint-sub">⏳ Đang so bài...</span>`;
         return;
