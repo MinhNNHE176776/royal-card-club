@@ -260,14 +260,58 @@
     'linear-gradient(135deg,#475569,#1e293b)'
   ];
 
+  const GAME_CATALOG = [
+    {
+      key: 'lieng', name: 'LIÊNG', icon: '🔥', max: 6,
+      desc: '3 lá Poker • Sáp > Liêng > Ảnh > Điểm',
+      rooms: [
+        { key: 'lieng-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Sàn 2K' },
+        { key: 'lieng-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Sàn 5K' }
+      ]
+    },
+    {
+      key: 'bacay', name: '3 CÂY', icon: '🎴', max: 6,
+      desc: 'Bộ 36 lá A–9 • Cầm Chương • 10đ A♦',
+      rooms: [
+        { key: 'bacay-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Cược 2K' },
+        { key: 'bacay-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Cược 5K' }
+      ]
+    },
+    {
+      key: 'maubinh', name: 'MẬU BINH', icon: '🀄', max: 4,
+      desc: '13 lá 3 Chi • Xếp bài & So Hàng Đặc Biệt',
+      rooms: [
+        { key: 'maubinh-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Chi' },
+        { key: 'maubinh-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Chi' }
+      ]
+    },
+    {
+      key: 'tienlen', name: 'TIẾN LÊN MIỀN NAM', icon: '♠', max: 4,
+      desc: '13 lá • 3♠ đi trước • Chặt Heo & Hàng',
+      rooms: [
+        { key: 'tienlen-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
+        { key: 'tienlen-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+      ]
+    }
+  ];
+
+  function getRoomMeta(roomKey) {
+    for (const g of GAME_CATALOG) {
+      for (const r of g.rooms) {
+        if (r.key === roomKey) return { game: g, room: r };
+      }
+    }
+    return { game: GAME_CATALOG[0], room: GAME_CATALOG[0].rooms[0] };
+  }
+
   function defaultSeats() {
     return [
-      { id: 0, name: 'Bạn (Host)', chips: 200000, active: true, isBot: false, isRemote: false, peerId: null, avatar: 'B', color: AVATAR_COLORS[0] },
-      { id: 1, name: 'Bot Minh Khôi', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'MK', color: AVATAR_COLORS[1] },
-      { id: 2, name: 'Bot Hoàng Yến', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'HY', color: AVATAR_COLORS[2] },
-      { id: 3, name: 'Bot Quốc Bảo', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'QB', color: AVATAR_COLORS[3] },
-      { id: 4, name: 'Bot Tuấn Kiệt', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'TK', color: AVATAR_COLORS[4] },
-      { id: 5, name: 'Bot Thảo Nhi', chips: 200000, active: false, isBot: false, isRemote: false, peerId: null, avatar: 'TN', color: AVATAR_COLORS[5] }
+      { id: 0, name: 'Bạn (Host)', chips: 200000, active: true, isBot: false, isRemote: false, ready: false, peerId: null, avatar: 'B', color: AVATAR_COLORS[0] },
+      { id: 1, name: 'Bot Minh Khôi', chips: 200000, active: false, isBot: false, isRemote: false, ready: false, peerId: null, avatar: 'MK', color: AVATAR_COLORS[1] },
+      { id: 2, name: 'Bot Hoàng Yến', chips: 200000, active: false, isBot: false, isRemote: false, ready: false, peerId: null, avatar: 'HY', color: AVATAR_COLORS[2] },
+      { id: 3, name: 'Bot Quốc Bảo', chips: 200000, active: false, isBot: false, isRemote: false, ready: false, peerId: null, avatar: 'QB', color: AVATAR_COLORS[3] },
+      { id: 4, name: 'Bot Tuấn Kiệt', chips: 200000, active: false, isBot: false, isRemote: false, ready: false, peerId: null, avatar: 'TK', color: AVATAR_COLORS[4] },
+      { id: 5, name: 'Bot Thảo Nhi', chips: 200000, active: false, isBot: false, isRemote: false, ready: false, peerId: null, avatar: 'TN', color: AVATAR_COLORS[5] }
     ];
   }
 
@@ -275,6 +319,9 @@
   // GLOBAL STATE
   // =========================================================================
   const state = {
+    view: 'lobby', // 'lobby' | 'room'
+    playerName: '',
+    roomKey: null, // e.g. 'maubinh-1'
     game: 'lieng',
     theme: 'emerald',
     baseBet: 2000,
@@ -309,33 +356,25 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (Array.isArray(saved.seats) && saved.seats.length === 6) {
-        state.seats = saved.seats.map((s, i) => ({
-          ...defaultSeats()[i],
-          ...s,
-          id: i,
-          isRemote: false,
-          peerId: null,
-          isBot: i === 0 ? false : (s.isBot !== false),
-          chips: Math.max(0, Math.round(Number(s.chips) || 0))
-        }));
-      }
-      if (saved.baseBet) state.baseBet = Math.max(100, Number(saved.baseBet));
+      if (saved.playerName) state.playerName = String(saved.playerName).slice(0, 16);
       if (saved.theme) state.theme = saved.theme;
-      if (saved.game && ['lieng', 'bacay', 'maubinh', 'tienlen'].includes(saved.game)) state.game = saved.game;
     } catch (_) {}
   }
 
   function savePersisted() {
-    if (isGuest()) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        seats: state.seats.map(s => ({ id: s.id, name: s.name, chips: s.chips, active: s.active, isBot: s.isBot, avatar: s.avatar, color: s.color })),
-        baseBet: state.baseBet,
-        theme: state.theme,
-        game: state.game
+        playerName: state.playerName,
+        theme: state.theme
       }));
     } catch (_) {}
+  }
+
+  function resetHumanReady() {
+    state.seats.forEach(s => {
+      if (s.active) s.ready = !!s.isBot;
+      else s.ready = false;
+    });
   }
 
   function clearTimers() {
@@ -421,6 +460,7 @@
     }
 
     return {
+      roomKey: state.roomKey,
       game: state.game,
       theme: state.theme,
       baseBet: state.baseBet,
@@ -429,7 +469,7 @@
       handNumber: state.handNumber,
       seats: state.seats.map(s => ({
         id: s.id, name: s.name, chips: s.chips, active: s.active,
-        isBot: s.isBot, isRemote: s.isRemote, avatar: s.avatar, color: s.color
+        isBot: s.isBot, isRemote: s.isRemote, ready: !!s.ready, avatar: s.avatar, color: s.color
       })),
       round: safeRound
     };
@@ -658,6 +698,7 @@
       state.seats[winnerId].chips += rd.pot;
       rd.players[winnerId].tag = `THẮNG +${fmtChips(rd.pot)}`; rd.players[winnerId].tagClass = 'tag-win';
       rd.banner = `${state.seats[winnerId].name} thắng ${fmtChips(rd.pot)} chip (đối thủ úp bài)!`;
+      resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       FX.awardWin(winnerId, rd.pot);
     },
@@ -680,6 +721,7 @@
       });
       const winNames = bestIds.map(id => state.seats[id].name).join(', ');
       rd.banner = `🏆 ${winNames} thắng ${fmtChips(rd.pot)} với ${R.LiengRules.evaluateHand(rd.players[bestIds[0]].cards).label}!`;
+      resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       bestIds.forEach(id => FX.awardWin(id, share));
     },
@@ -788,6 +830,7 @@
       let rotateMsg = '';
       if (nextChuongCandidate !== null) { state.chuongIdx = nextChuongCandidate; rotateMsg = ` • ${state.seats[nextChuongCandidate].name} được 10 điểm → Cầm Chương ván sau!`; }
       rd.banner = `Chương (${chuongSeat.name}): ${chuongEv.label} (${chuongNet >= 0 ? '+' : ''}${fmtChips(chuongNet)})${rotateMsg}`;
+      resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       Object.entries(payouts).forEach(([sid, delta]) => {
         if (delta > 0) FX.awardWin(Number(sid), delta);
@@ -917,6 +960,7 @@
       });
       rd.winners = rd.order.filter(id => netChiMap[id] === maxChi && maxChi > 0);
       rd.banner = lines.length ? lines.join(' • ') : 'Đã so 3 Chi hoàn tất!';
+      resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       Object.entries(deltas).forEach(([sid, d]) => {
         if (d > 0) FX.awardWin(Number(sid), d);
@@ -1085,6 +1129,7 @@
       state.seats[winnerId].chips += totalGain;
       rd.players[winnerId].tag = `${iw.label} +${fmtChips(totalGain)}`; rd.players[winnerId].tagClass = 'tag-win';
       rd.banner = `🏆 ${state.seats[winnerId].name} ${iw.label} (+${fmtChips(totalGain)})!`;
+      resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       FX.awardWin(winnerId, totalGain);
     },
@@ -1103,6 +1148,7 @@
       state.seats[winnerId].chips += totalGain;
       rd.players[winnerId].tag = `NHẤT • +${fmtChips(totalGain)}`; rd.players[winnerId].tagClass = 'tag-win';
       rd.banner = `🏆 ${state.seats[winnerId].name} về NHẤT (+${fmtChips(totalGain)} chip)!`;
+      resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       FX.awardWin(winnerId, totalGain);
       Object.entries(losses).forEach(([sid, p]) => { if (p > 0) FX.floatAmount(Number(sid), -p); });
@@ -1174,6 +1220,16 @@
 
       let tagHTML = '';
       if (!seat.active) tagHTML = `<div class="seat-status-tag">GHẾ TRỐNG</div>`;
+      else if (!rd || rd.phase === 'showdown') {
+        const readyPill = seat.ready
+          ? `<div class="seat-status-tag tag-win">✓ SẴN SÀNG</div>`
+          : `<div class="seat-status-tag tag-raise">⏳ CHƯA SẴN SÀNG</div>`;
+        if (rd && rd.phase === 'showdown' && p && p.tag) {
+          tagHTML = `<div class="seat-status-tag ${p.tagClass || ''}">${p.tag}</div>${readyPill}`;
+        } else {
+          tagHTML = readyPill;
+        }
+      }
       else if (isSpectating) tagHTML = `<div class="seat-status-tag">ĐANG XEM (Tối đa ${maxCap}P)</div>`;
       else if (p && p.tag) tagHTML = `<div class="seat-status-tag ${p.tagClass || ''}">${p.tag}</div>`;
 
@@ -1208,16 +1264,24 @@
     const potEl = document.getElementById('potDisplay');
     const centerCards = document.getElementById('centerCardsZone');
     const bannerEl = document.getElementById('centerBanner');
-    const titles = { lieng: 'LIÊNG • 6-MAX', bacay: '3 CÂY • CHƯƠNG', maubinh: 'MẬU BINH • 13 LÁ', tienlen: 'TIẾN LÊN MIỀN NAM' };
-    document.getElementById('wmMain').textContent = titles[state.game];
+    const meta = getRoomMeta(state.roomKey);
+    document.getElementById('wmMain').textContent = `${meta.game.name} • ${meta.room.label.toUpperCase()}`;
 
     const rd = state.round;
     if (!rd) {
       potEl.style.display = 'none';
       centerCards.innerHTML = '';
-      bannerEl.textContent = isGuest()
-        ? `Đã kết nối phòng #${Net.roomCode} • Đang chờ Host bắt đầu ván mới...`
-        : `Sẵn sàng chơi ${titles[state.game]} • Sàn ${fmtChips(state.baseBet)} • Bấm "Bắt Đầu Ván Mới"`;
+      const activeSeats = state.seats.filter(s => s.active);
+      const readyCount = activeSeats.filter(s => s.ready).length;
+      if (activeSeats.length < 2) {
+        bannerEl.textContent = `${meta.game.name} • ${meta.room.label} (${activeSeats.length}/${meta.game.max} người) — Cần tối thiểu 2 người để chơi`;
+      } else if (readyCount < activeSeats.length) {
+        bannerEl.textContent = `Đã sẵn sàng ${readyCount}/${activeSeats.length} người — Tất cả bấm "Sẵn Sàng" để bắt đầu!`;
+      } else {
+        bannerEl.textContent = isGuest()
+          ? `✅ Tất cả ${readyCount}/${activeSeats.length} đã sẵn sàng — Chờ Chủ phòng bấm Bắt Đầu!`
+          : `✅ Tất cả ${readyCount}/${activeSeats.length} đã sẵn sàng — Bấm "▶ Bắt Đầu Ván Mới"!`;
+      }
       return;
     }
 
@@ -1288,15 +1352,27 @@
     const mySeat = state.seats[me];
 
     if (!rd || rd.phase === 'showdown') {
-      const activeCount = state.seats.filter(s => s.active).length;
+      const activeSeats = state.seats.filter(s => s.active);
+      const readyCount = activeSeats.filter(s => s.ready).length;
+      const canStart = activeSeats.length >= 2 && readyCount === activeSeats.length;
+      const myReady = !!(mySeat && mySeat.ready);
+
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
-          <span class="hero-strength-label">Chip của bạn: ${fmtChips(mySeat ? mySeat.chips : 0)}</span>
-          <span class="hero-hint-sub">${isGuest() ? `Phòng #${Net.roomCode} • Đang chờ Host chia ván mới` : (activeCount < 2 ? 'Đang có 1/6 người • Gửi link mời bạn bè hoặc bấm "+ Thêm Bot"' : `Bàn ${activeCount}/6 người • Sàn ${fmtChips(state.baseBet)}`)}</span>
+          <span class="hero-strength-label">Chip của bạn: ${fmtChips(mySeat ? mySeat.chips : 0)} • Sẵn sàng: ${readyCount}/${activeSeats.length}</span>
+          <span class="hero-hint-sub">${activeSeats.length < 2 ? 'Cần tối thiểu 2 người trong phòng (gửi Link Phòng hoặc bấm + Bot)' : (canStart ? '✅ Tất cả đã sẵn sàng!' : 'Tất cả người chơi cần bấm "Sẵn Sàng" để bắt đầu')}</span>
         </div>`;
+
+      const readyBtnHTML = myReady
+        ? `<button class="btn btn-ghost" id="btnToggleReady">✕ Hủy Sẵn Sàng</button>`
+        : `<button class="btn btn-call" id="btnToggleReady">✓ Sẵn Sàng</button>`;
+
       ctrlEl.innerHTML = isGuest()
-        ? `<span class="hero-hint-sub">⏳ Chờ Host bắt đầu ván tiếp theo...</span>`
-        : `<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Thêm Bot</button><button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button><button class="btn btn-primary" id="btnNewHand" ${activeCount < 2 ? 'disabled' : ''}>▶ Bắt Đầu Ván Mới</button>`;
+        ? `${readyBtnHTML}<span class="hero-hint-sub">${canStart ? 'Chờ Chủ phòng bắt đầu...' : ''}</span>`
+        : `<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Bot</button>
+           <button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button>
+           ${readyBtnHTML}
+           <button class="btn btn-primary" id="btnNewHand" ${!canStart ? 'disabled' : ''}>▶ Bắt Đầu Ván Mới</button>`;
       return;
     }
 
@@ -1401,24 +1477,16 @@
     }
   }
 
-  function renderHudOnlineBadge() {
-    const btn = document.getElementById('btnOnlineModal');
-    if (!btn) return;
-    if (Net.mode === 'host') {
-      btn.classList.add('online-active');
-      btn.innerHTML = `🟢 <span class="btn-txt">Phòng #${Net.roomCode} (${1 + Net.guestConns.size}/6)</span>`;
-    } else if (Net.mode === 'guest') {
-      btn.classList.add('online-active');
-      btn.innerHTML = `🟢 <span class="btn-txt">Phòng #${Net.roomCode}</span>`;
-    } else {
-      btn.classList.remove('online-active');
-      btn.innerHTML = `🌐 <span class="btn-txt">Phòng Online</span>`;
+  function renderHudRoomHeader() {
+    const meta = getRoomMeta(state.roomKey);
+    const titleEl = document.getElementById('roomTitleText');
+    if (titleEl) {
+      const activeCount = state.seats.filter(s => s.active).length;
+      titleEl.textContent = `${meta.game.name} • ${meta.room.label.toUpperCase()} (${activeCount}/${meta.game.max})`;
     }
-    // Disable game tabs & Host chip button for Guests
-    document.querySelectorAll('.game-tab').forEach(tab => {
-      tab.disabled = isGuest();
-      tab.style.opacity = isGuest() && !tab.classList.contains('active') ? '0.45' : '';
-    });
+    const stakesEl = document.getElementById('stakesBadge');
+    if (stakesEl) stakesEl.textContent = `Sàn ${fmtChips(state.baseBet)}`;
+
     const hostBtn = document.getElementById('btnHostModal');
     if (hostBtn) hostBtn.style.display = isGuest() ? 'none' : 'inline-flex';
     const addBotBtn = document.getElementById('btnAddBot');
@@ -1426,12 +1494,11 @@
   }
 
   function renderAll(shouldBroadcast = true) {
-    document.querySelectorAll('.game-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.game === state.game));
     document.body.classList.remove('theme-crimson', 'theme-navy');
     if (state.theme === 'crimson') document.body.classList.add('theme-crimson');
     if (state.theme === 'navy') document.body.classList.add('theme-navy');
-    document.getElementById('stakesBadge').textContent = `Sàn ${fmtChips(state.baseBet)}`;
-    renderHudOnlineBadge();
+    if (state.view !== 'room') return;
+    renderHudRoomHeader();
     renderSeats();
     renderTableCenter();
     renderHeroTray();
@@ -1440,116 +1507,118 @@
   }
 
   // =========================================================================
-  // ONLINE P2P ROOM MODAL
+  // 4-GAME LOBBY RENDERER & ROOM NAVIGATION
   // =========================================================================
-  function openOnlineModal(prefillCode = '') {
-    renderOnlineModal(prefillCode);
-    document.getElementById('onlineModal').classList.add('open');
+  function renderLobby() {
+    const nameInput = document.getElementById('lobbyPlayerName');
+    if (nameInput && !nameInput.value && state.playerName) {
+      nameInput.value = state.playerName;
+    }
+
+    const grid = document.getElementById('lobbyGamesGrid');
+    if (!grid) return;
+    grid.innerHTML = GAME_CATALOG.map(g => `
+      <article class="lobby-game-card">
+        <div class="lgc-head">
+          <div class="lgc-title-wrap">
+            <div class="lgc-icon">${g.icon}</div>
+            <div>
+              <div class="lgc-title">${g.name}</div>
+              <div class="lgc-sub">${g.desc}</div>
+            </div>
+          </div>
+          <span class="lgc-cap">Tối đa ${g.max} người</span>
+        </div>
+        <div class="lobby-rooms-list">
+          ${g.rooms.map(r => `
+            <div class="lobby-room-row">
+              <div class="lrr-info">
+                <span class="lrr-name"><span class="online-dot"></span>${g.name} — ${r.label}</span>
+                <span class="lrr-meta">${r.stakes} • Tối thiểu 2 người &amp; tất cả Sẵn sàng</span>
+              </div>
+              <div class="lrr-actions">
+                <button class="btn btn-ghost btn-sm" data-copy-room="${r.key}" title="Copy link mời vào ${g.name} ${r.label}">🔗</button>
+                <button class="btn btn-primary btn-sm" data-enter-room="${r.key}">Vào Phòng →</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </article>
+    `).join('');
   }
 
-  function renderOnlineModal(prefillCode = '') {
-    const body = document.getElementById('onlineModalBody');
-    if (!body) return;
-    const peerOk = Net.isAvailable();
+  function showLobby() {
+    clearTimers();
+    if (Net) Net.disconnect();
+    state.view = 'lobby';
+    state.roomKey = null;
+    state.round = null;
+    state.seats = defaultSeats();
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('room');
+      window.history.replaceState({}, '', u.toString());
+    } catch (_) {}
+    document.getElementById('tableShell').style.display = 'none';
+    document.getElementById('lobbyScreen').style.display = 'flex';
+    renderLobby();
+  }
 
-    if (Net.mode === 'host') {
-      const inviteUrl = Net.getInviteUrl();
-      const connectedList = state.seats.filter(s => s.id === 0 || s.isRemote);
-      body.innerHTML = `
-        <div class="room-banner">
-          <div>
-            <div style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Mã Phòng Online (P2P WebRTC)</div>
-            <div class="room-code-big tabular">${Net.roomCode}</div>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" id="btnCopyRoomCode">📋 Copy Mã</button>
-            <button class="btn btn-call btn-sm" id="btnCopyInviteLink">🔗 Copy Link Mời</button>
-          </div>
-        </div>
-        <div class="rules-section">
-          <h3>Người chơi thật trong phòng (${connectedList.length}/6)</h3>
-          <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
-            ${connectedList.map(s => `
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 10px;background:rgba(255,255,255,0.03);border-radius:8px;">
-                <span><span class="online-dot"></span><strong>${s.name}</strong> (Ghế ${s.id + 1}${s.id === 0 ? ' • Host' : ''})</span>
-                <span class="tabular" style="color:var(--gold);font-weight:800;">${fmtChips(s.chips)} chip</span>
-              </div>
-            `).join('')}
-          </div>
-          <p style="font-size:11.5px;color:var(--text-secondary);margin-top:8px;">
-            Gửi link mời hoặc mã <strong>${Net.roomCode}</strong> cho tối đa 5 bạn bè. Bạn có thể bấm <strong>💰 Cấp Chip</strong> bất cứ lúc nào để nạp/chỉnh chip cho từng người!
-          </p>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <button class="btn btn-fold btn-sm" id="btnLeaveOnline">Đóng Phòng (Về Offline)</button>
-          <button class="btn btn-ghost btn-sm" data-close-modal>Tiếp tục chơi</button>
-        </div>
-      `;
-      return;
-    }
+  function enterRoom(roomKey, overrideName = null) {
+    const inputName = overrideName !== null
+      ? overrideName
+      : (document.getElementById('lobbyPlayerName')?.value || state.playerName || '');
+    const cleanName = inputName.trim().slice(0, 16) || `Người chơi ${Math.floor(10 + Math.random() * 89)}`;
+    state.playerName = cleanName;
+    savePersisted();
 
-    if (Net.mode === 'guest') {
-      body.innerHTML = `
-        <div class="room-banner">
-          <div>
-            <div style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Đang trong phòng</div>
-            <div class="room-code-big tabular">#${Net.roomCode}</div>
-          </div>
-          <span class="seat-status-tag tag-win">🟢 Đã kết nối • Ghế ${Net.mySeatId + 1}</span>
-        </div>
-        <p style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
-          Bạn đang chơi trực tiếp cùng Host và các thành viên trong phòng qua P2P WebRTC. Cần thêm chip? Nhắn Host bấm <strong>Cấp Chip</strong> cho ghế của bạn!
-        </p>
-        <div style="display:flex;justify-content:space-between;">
-          <button class="btn btn-fold btn-sm" id="btnLeaveOnline">Rời Phòng</button>
-          <button class="btn btn-primary btn-sm" data-close-modal>Quay lại bàn</button>
-        </div>
-      `;
-      return;
-    }
+    const meta = getRoomMeta(roomKey);
+    clearTimers();
+    state.view = 'room';
+    state.roomKey = meta.room.key;
+    state.game = meta.game.key;
+    state.baseBet = meta.room.baseBet;
+    state.round = null;
+    state.handNumber = 0;
+    state.seats = defaultSeats();
+    state.seats[0].name = cleanName;
+    state.seats[0].avatar = initials(cleanName);
+    state.seats[0].ready = false;
 
-    // Offline -> If opened via invite link (?room=XXXX), show ultra-clean 1-step Name Join!
-    const myName = state.seats[0].name.replace(/\s*\(Host\)\s*/i, '') || '';
-    if (prefillCode) {
-      body.innerHTML = `
-        <div class="room-banner">
-          <div>
-            <div style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Bạn được mời vào bàn</div>
-            <div class="room-code-big tabular">#${prefillCode}</div>
-          </div>
-          <span class="seat-status-tag tag-info">Tối đa 6 người</span>
-        </div>
-        <div class="rules-section">
-          <h3>Nhập tên của bạn để vào chơi ngay</h3>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-            <input type="text" id="onlineGuestName" class="host-input" style="flex:1;min-width:170px;font-size:14px;padding:9px 12px;" value="${myName && myName !== 'Bạn' ? myName : ''}" placeholder="Nhập tên của bạn..." maxlength="16" autofocus />
-            <input type="hidden" id="onlineJoinCode" value="${prefillCode}" />
-            <button class="btn btn-call" id="btnJoinOnlineRoom" ${!peerOk ? 'disabled' : ''}>▶ Vào Bàn Ngay</button>
-          </div>
-        </div>
-      `;
-      setTimeout(() => document.getElementById('onlineGuestName')?.focus(), 50);
-      return;
-    }
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set('room', meta.room.key);
+      window.history.replaceState({}, '', u.toString());
+    } catch (_) {}
 
-    body.innerHTML = `
-      ${!peerOk ? `<div class="mb-lung-warn">⚠️ Môi trường preview hiện tại đang chặn mạng ngoài (PeerJS). Hãy mở link GitHub Pages của bạn trên trình duyệt để chơi Online P2P!</div>` : ''}
-      <div class="rules-section">
-        <h3>1. Tạo Phòng Mới (Làm Host • Cấp Chip cho cả bàn)</h3>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <input type="text" id="onlineHostName" class="host-input" style="flex:1;min-width:150px;" value="${myName || 'Host'}" placeholder="Tên của bạn..." maxlength="16" />
-          <button class="btn btn-primary" id="btnCreateOnlineRoom" ${!peerOk ? 'disabled' : ''}>🚀 Tạo Phòng 6 Người</button>
+    document.getElementById('lobbyScreen').style.display = 'none';
+    document.getElementById('tableShell').style.display = 'flex';
+    renderAll(false);
+
+    Net.enterPublicRoom(meta.room.key, cleanName);
+  }
+
+  function openInviteModal(roomKey) {
+    const meta = getRoomMeta(roomKey);
+    document.getElementById('inviteModalTitle').textContent = `${meta.game.icon} ${meta.game.name} — ${meta.room.label.toUpperCase()}`;
+    document.getElementById('inviteModalBody').innerHTML = `
+      <div class="room-banner">
+        <div>
+          <div style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Bạn được mời vào bàn</div>
+          <div style="font-size:18px;font-weight:900;color:var(--gold);margin-top:2px;">${meta.game.name} • ${meta.room.label}</div>
         </div>
+        <span class="seat-status-tag tag-info">${meta.room.stakes} • Tối đa ${meta.game.max}P</span>
       </div>
       <div class="rules-section">
-        <h3>2. Vào Phòng Bằng Mã</h3>
+        <h3>Nhập tên của bạn để vào phòng ngay</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <input type="text" id="onlineGuestName" class="host-input" style="flex:1;min-width:130px;" value="${myName && myName !== 'Bạn' ? myName : ''}" placeholder="Tên của bạn..." maxlength="16" />
-          <input type="text" id="onlineJoinCode" class="host-input tabular" style="width:130px;text-transform:uppercase;letter-spacing:0.1em;" value="" placeholder="MÃ PHÒNG" maxlength="8" />
-          <button class="btn btn-call" id="btnJoinOnlineRoom" ${!peerOk ? 'disabled' : ''}>🔗 Vào Phòng</button>
+          <input type="text" id="invitePlayerName" class="host-input" style="flex:1;min-width:170px;font-size:14px;padding:9px 12px;" value="${state.playerName || ''}" placeholder="Nhập tên của bạn..." maxlength="16" autofocus />
+          <button class="btn btn-call" id="btnConfirmInviteJoin" data-room="${meta.room.key}">▶ Vào Bàn Ngay</button>
         </div>
       </div>
     `;
+    document.getElementById('inviteModal').classList.add('open');
+    setTimeout(() => document.getElementById('invitePlayerName')?.focus(), 50);
   }
 
   // =========================================================================
@@ -1557,7 +1626,7 @@
   // =========================================================================
   function openHostModal(focusSeatId = null) {
     if (isGuest()) {
-      showToast('Chỉ Host mới có quyền cấp chip và chỉnh ghế!');
+      showToast('Chỉ Chủ phòng (Host) mới có quyền cấp chip và chỉnh ghế!');
       return;
     }
     renderHostModal(focusSeatId);
@@ -1565,6 +1634,7 @@
   }
 
   function renderHostModal(focusSeatId = null) {
+    const maxCap = getRoomMeta(state.roomKey).game.max;
     document.getElementById('hostModalBody').innerHTML = `
       <div class="host-toolbar">
         <div class="host-field">
@@ -1583,7 +1653,7 @@
         </div>
       </div>
       <div class="seat-mgr-list">
-        ${state.seats.map(s => `
+        ${state.seats.slice(0, maxCap).map(s => `
           <div class="seat-mgr-row ${!s.active ? 'inactive' : ''}" style="${focusSeatId === s.id ? 'border-color:var(--gold);background:rgba(229,184,92,0.08);' : ''}">
             <div class="avatar-circle" style="width:32px;height:32px;font-size:12px;background:${s.color};">${s.avatar}</div>
             <input type="text" class="host-input" data-seat-name="${s.id}" value="${s.name}" maxlength="16" />
@@ -1616,13 +1686,33 @@
   }
 
   // =========================================================================
-  // DISPATCH & NETWORK CALLBACKS
+  // READY SYSTEM, BOTS & DISPATCH
   // =========================================================================
+  function toggleReady(seatId) {
+    if (isGuest()) {
+      Net.sendToHost({ type: 'TOGGLE_READY' });
+      SFX.card();
+      return;
+    }
+    const s = state.seats[seatId];
+    if (!s || !s.active) return;
+    s.ready = !s.ready;
+    SFX.card();
+    const activeSeats = state.seats.filter(x => x.active);
+    if (activeSeats.length >= 2 && activeSeats.every(x => x.ready)) {
+      const msg = '✅ Tất cả đã sẵn sàng! Chủ phòng bấm "Bắt Đầu Ván Mới" để chia bài!';
+      showToast(msg);
+      Net.broadcastToast(msg);
+    }
+    renderAll();
+  }
+
   function addOneBot() {
     if (isGuest()) return;
-    const empty = state.seats.find(s => s.id > 0 && !s.active);
+    const maxCap = getRoomMeta(state.roomKey).game.max;
+    const empty = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.active);
     if (!empty) {
-      showToast('Bàn đã đủ 6/6 ghế! Không thể thêm Bot.');
+      showToast(`Phòng đã đủ ${maxCap}/${maxCap} người! Không thể thêm Bot.`);
       SFX.error();
       return;
     }
@@ -1630,13 +1720,13 @@
     empty.active = true;
     empty.isBot = true;
     empty.isRemote = false;
+    empty.ready = true; // AI bots are always ready
     empty.peerId = null;
     empty.name = def.name;
     empty.avatar = def.avatar;
     if (empty.chips < state.baseBet) empty.chips = 200000;
     SFX.chip();
-    savePersisted();
-    showToast(`🤖 Đã thêm ${empty.name} vào Ghế ${empty.id + 1}`);
+    showToast(`🤖 Đã thêm ${empty.name} vào Ghế ${empty.id + 1} (Sẵn sàng)`);
     renderAll();
     if (document.getElementById('hostModal').classList.contains('open')) renderHostModal(empty.id);
   }
@@ -1648,13 +1738,13 @@
       if (s.id > 0 && s.active && s.isBot && !s.isRemote) {
         s.active = false;
         s.isBot = false;
+        s.ready = false;
         removed++;
       }
     });
     if (removed > 0) {
       clearTimers();
       state.round = null;
-      savePersisted();
       renderAll();
       showToast(`Đã xóa ${removed} Bot khỏi bàn.`);
       if (document.getElementById('hostModal').classList.contains('open')) renderHostModal();
@@ -1665,53 +1755,56 @@
 
   function startNewHand() {
     if (isGuest()) return;
+    const activeSeats = state.seats.filter(s => s.active);
+    if (activeSeats.length < 2) {
+      showToast('Cần tối thiểu 2 người trong phòng để bắt đầu!');
+      SFX.error();
+      return;
+    }
+    if (!activeSeats.every(s => s.ready)) {
+      showToast('Tất cả người chơi phải bấm "Sẵn Sàng" trước khi bắt đầu!');
+      SFX.error();
+      return;
+    }
     if (state.game === 'lieng') LiengEngine.startHand();
     else if (state.game === 'bacay') BaCayEngine.startBetting();
     else if (state.game === 'maubinh') MauBinhEngine.startHand();
     else if (state.game === 'tienlen') TienLenEngine.startHand();
   }
 
-  function switchGame(gameKey) {
-    if (isGuest()) return;
-    clearTimers();
-    state.game = gameKey;
-    state.round = null;
-    savePersisted();
-    renderAll();
-    if (state.seats.filter(s => s.active).length >= 2) startNewHand();
-  }
-
   function setupNetwork() {
     if (!Net) return;
     Net.init({
       onStatusChange() {
-        renderHudOnlineBadge();
-        if (document.getElementById('onlineModal').classList.contains('open')) renderOnlineModal();
+        if (state.view === 'room') renderHudRoomHeader();
       },
       onError(msg) {
         showToast(msg);
         SFX.error();
-        if (document.getElementById('onlineModal').classList.contains('open')) renderOnlineModal();
+      },
+      onForceLobby() {
+        showLobby();
       },
       onToast(text) { showToast(text); },
-      onHostReady(code, hostName) {
-        if (hostName) {
-          state.seats[0].name = hostName;
-          state.seats[0].avatar = initials(hostName);
-        }
-        showToast(`🟢 Đã mở phòng Online #${code}!`);
-        savePersisted();
+      onHostReady(roomKey, hostName, isOnline) {
+        const meta = getRoomMeta(roomKey);
+        state.seats[0].name = hostName;
+        state.seats[0].avatar = initials(hostName);
+        state.seats[0].ready = false;
+        showToast(isOnline
+          ? `🟢 Bạn là Chủ phòng ${meta.game.name} • ${meta.room.label}!`
+          : `Đã mở ${meta.game.name} • ${meta.room.label} (Offline)`);
         renderAll();
-        renderOnlineModal();
       },
       onHostAssignSeat(peerId, guestName) {
-        // Prefer empty seat first, otherwise replace a Bot seat (1..5)
-        let target = state.seats.find(s => s.id > 0 && !s.active && !s.isRemote);
-        if (!target) target = state.seats.find(s => s.id > 0 && !s.isRemote);
+        const maxCap = getRoomMeta(state.roomKey).game.max;
+        let target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.active && !s.isRemote);
+        if (!target) target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.isRemote);
         if (!target) return null;
         target.active = true;
         target.isBot = false;
         target.isRemote = true;
+        target.ready = false;
         target.peerId = peerId;
         target.name = guestName || `Khách ${target.id + 1}`;
         target.avatar = initials(target.name);
@@ -1720,7 +1813,6 @@
         showToast(msg);
         Net.broadcastToast(msg);
         renderAll();
-        if (document.getElementById('onlineModal').classList.contains('open')) renderOnlineModal();
         return target.id;
       },
       onHostBroadcastNeeded() {
@@ -1731,12 +1823,12 @@
         if (s) {
           s.active = false;
           s.isRemote = false;
+          s.ready = false;
           s.peerId = null;
           s.isBot = false;
         }
         showToast(`⚠️ ${guestName} đã rời phòng (Ghế ${seatId + 1} trống)`);
         if (state.round && state.round.players && state.round.players[seatId]) {
-          // Safely fold/pass if they left mid-hand
           if (state.game === 'lieng' && state.round.turnIdx === seatId) LiengEngine.act(seatId, 'fold');
           else if (state.game === 'tienlen' && state.round.turnIdx === seatId) TienLenEngine.passTurn(seatId);
         }
@@ -1744,7 +1836,8 @@
       },
       onHostGuestAction(seatId, msg) {
         if (!msg || !msg.type) return;
-        if (msg.type === 'LIENG_ACT') LiengEngine.act(seatId, msg.action, msg.amount);
+        if (msg.type === 'TOGGLE_READY') toggleReady(seatId);
+        else if (msg.type === 'LIENG_ACT') LiengEngine.act(seatId, msg.action, msg.amount);
         else if (msg.type === 'BACAY_BET') BaCayEngine.setBet(seatId, msg.mult);
         else if (msg.type === 'MB_SWAP') MauBinhEngine.swapCards(seatId, msg.from, msg.to);
         else if (msg.type === 'MB_AUTO') MauBinhEngine.autoSort(seatId);
@@ -1753,9 +1846,9 @@
         else if (msg.type === 'TL_PLAY') TienLenEngine.handleRemotePlay(seatId, msg.cardIds);
         else if (msg.type === 'TL_PASS') TienLenEngine.passTurn(seatId);
       },
-      onGuestJoined(seatId, code) {
-        showToast(`🟢 Đã vào phòng #${code} (Ghế ${seatId + 1})!`);
-        document.getElementById('onlineModal').classList.remove('open');
+      onGuestJoined(seatId, roomKey) {
+        const meta = getRoomMeta(roomKey);
+        showToast(`🟢 Đã vào ${meta.game.name} • ${meta.room.label} (Ghế ${seatId + 1})!`);
         SFX.win();
       },
       onGuestState(payload) {
@@ -1768,10 +1861,52 @@
   // EVENT BINDINGS
   // =========================================================================
   function bindEvents() {
-    document.querySelectorAll('.game-tab').forEach(btn => {
-      btn.addEventListener('click', () => switchGame(btn.dataset.game));
+    // Lobby interactions
+    document.getElementById('lobbyPlayerName').addEventListener('change', (e) => {
+      state.playerName = e.target.value.trim().slice(0, 16);
+      savePersisted();
     });
-    document.getElementById('btnOnlineModal').addEventListener('click', () => openOnlineModal());
+    document.getElementById('btnLobbyRules').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.add('open');
+    });
+    document.getElementById('lobbyGamesGrid').addEventListener('click', (e) => {
+      const enterBtn = e.target.closest('[data-enter-room]');
+      if (enterBtn) {
+        enterRoom(enterBtn.dataset.enterRoom);
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy-room]');
+      if (copyBtn) {
+        const u = new URL(window.location.href);
+        u.searchParams.set('room', copyBtn.dataset.copyRoom);
+        navigator.clipboard?.writeText(u.toString())
+          .then(() => showToast('Đã copy link mời phòng — gửi cho bạn bè!'))
+          .catch(() => showToast(u.toString()));
+      }
+    });
+
+    // Direct Invite Modal
+    document.getElementById('inviteModalBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('#btnConfirmInviteJoin');
+      if (!btn) return;
+      const name = (document.getElementById('invitePlayerName')?.value || '').trim();
+      document.getElementById('inviteModal').classList.remove('open');
+      enterRoom(btn.dataset.room, name);
+    });
+    document.getElementById('inviteModalBody').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.id === 'invitePlayerName') {
+        document.getElementById('btnConfirmInviteJoin')?.click();
+      }
+    });
+
+    // Table HUD Buttons
+    document.getElementById('btnLeaveToLobby').addEventListener('click', () => showLobby());
+    document.getElementById('btnCopyRoomLink').addEventListener('click', () => {
+      const url = Net.getInviteUrl();
+      navigator.clipboard?.writeText(url)
+        .then(() => showToast('🔗 Đã copy link phòng — gửi cho bạn bè để vào chung bàn!'))
+        .catch(() => showToast(url));
+    });
     document.getElementById('btnAddBot').addEventListener('click', () => addOneBot());
     document.getElementById('btnHostModal').addEventListener('click', () => openHostModal(null));
     document.getElementById('btnRulesModal').addEventListener('click', () => document.getElementById('rulesModal').classList.add('open'));
@@ -1808,6 +1943,7 @@
       const t = e.target.closest('button'); if (!t) return;
       const me = mySeatId();
       if (t.id === 'btnNewHand') startNewHand();
+      else if (t.id === 'btnToggleReady') toggleReady(me);
       else if (t.id === 'btnAddBotDock') addOneBot();
       else if (t.id === 'btnOpenHostDock') openHostModal(null);
       else if (t.id === 'btnLiengFold') LiengEngine.act(me, 'fold');
@@ -1847,37 +1983,6 @@
       }
     });
 
-    // Online Modal Events
-    document.getElementById('onlineModalBody').addEventListener('click', (e) => {
-      const btn = e.target.closest('button'); if (!btn) return;
-      if (btn.id === 'btnCreateOnlineRoom') {
-        const name = (document.getElementById('onlineHostName')?.value || 'Host').trim();
-        Net.createRoom(name);
-      } else if (btn.id === 'btnJoinOnlineRoom') {
-        const name = (document.getElementById('onlineGuestName')?.value || 'Khách').trim();
-        const code = (document.getElementById('onlineJoinCode')?.value || '').trim();
-        Net.joinRoom(code, name);
-      } else if (btn.id === 'btnCopyRoomCode') {
-        navigator.clipboard?.writeText(Net.roomCode).then(() => showToast(`Đã copy mã phòng: ${Net.roomCode}`)).catch(() => showToast(`Mã phòng: ${Net.roomCode}`));
-      } else if (btn.id === 'btnCopyInviteLink') {
-        const url = Net.getInviteUrl();
-        navigator.clipboard?.writeText(url).then(() => showToast('Đã copy link mời — gửi cho bạn bè để vào bàn!')).catch(() => showToast(url));
-      } else if (btn.id === 'btnLeaveOnline') {
-        Net.disconnect();
-        state.seats.forEach(s => { if (s.isRemote) { s.isRemote = false; s.peerId = null; s.isBot = true; } });
-        state.round = null;
-        renderAll();
-        renderOnlineModal();
-        startNewHand();
-      }
-    });
-
-    document.getElementById('onlineModalBody').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.target.id === 'onlineGuestName' || e.target.id === 'onlineJoinCode')) {
-        document.getElementById('btnJoinOnlineRoom')?.click();
-      }
-    });
-
     // Host Modal Events
     document.getElementById('hostModalBody').addEventListener('click', (e) => {
       const btn = e.target.closest('button'); if (!btn) return;
@@ -1887,17 +1992,17 @@
       if (btn.dataset.addChip !== undefined) {
         const id = Number(btn.dataset.addChip);
         state.seats[id].chips = Math.max(0, state.seats[id].chips + Number(btn.dataset.amt));
-        SFX.chip(); savePersisted(); renderHostModal(id); renderAll();
+        SFX.chip(); renderHostModal(id); renderAll();
       } else if (btn.dataset.grantAll) {
         const amt = Number(btn.dataset.grantAll);
         state.seats.forEach(s => { if (s.active) s.chips += amt; });
-        SFX.chip(); savePersisted(); renderHostModal(); renderAll();
+        SFX.chip(); renderHostModal(); renderAll();
         const msg = `💰 Host đã cấp +${fmtChips(amt)} chip cho cả bàn!`;
         showToast(msg); Net.broadcastToast(msg);
       } else if (btn.dataset.setAll) {
         const amt = Number(btn.dataset.setAll);
         state.seats.forEach(s => { if (s.active) s.chips = amt; });
-        SFX.chip(); savePersisted(); renderHostModal(); renderAll();
+        SFX.chip(); renderHostModal(); renderAll();
         const msg = `💰 Host đặt lại ${fmtChips(amt)} chip cho cả bàn!`;
         showToast(msg); Net.broadcastToast(msg);
       }
@@ -1905,19 +2010,19 @@
 
     document.getElementById('hostModalBody').addEventListener('change', (e) => {
       const el = e.target;
-      if (el.id === 'hostBaseBet') { state.baseBet = Number(el.value); savePersisted(); renderAll(); }
+      if (el.id === 'hostBaseBet') { state.baseBet = Number(el.value); renderAll(); }
       else if (el.dataset.seatName !== undefined) {
         const id = Number(el.dataset.seatName), val = el.value.trim() || `Người ${id + 1}`;
         state.seats[id].name = val; state.seats[id].avatar = initials(val);
-        savePersisted(); renderAll();
+        renderAll();
       } else if (el.dataset.seatRole !== undefined) {
         const id = Number(el.dataset.seatRole);
-        if (el.value === 'empty') state.seats[id].active = false;
-        else { state.seats[id].active = true; state.seats[id].isBot = el.value === 'bot'; }
-        savePersisted(); renderHostModal(id); renderAll();
+        if (el.value === 'empty') { state.seats[id].active = false; state.seats[id].isBot = false; state.seats[id].ready = false; }
+        else { state.seats[id].active = true; state.seats[id].isBot = el.value === 'bot'; state.seats[id].ready = el.value === 'bot'; }
+        renderHostModal(id); renderAll();
       } else if (el.dataset.seatChips !== undefined) {
         state.seats[Number(el.dataset.seatChips)].chips = Math.max(0, Math.round(Number(el.value) || 0));
-        SFX.chip(); savePersisted(); renderAll();
+        SFX.chip(); renderAll();
       }
     });
   }
@@ -1927,17 +2032,11 @@
     loadPersisted();
     setupNetwork();
     bindEvents();
-    renderAll();
+    renderLobby();
 
-    const urlRoom = Net ? Net.getRoomCodeFromUrl() : null;
+    const urlRoom = Net ? Net.getRoomKeyFromUrl() : null;
     if (urlRoom) {
-      openOnlineModal(urlRoom);
-    } else {
-      if (state.seats.filter(s => s.active).length >= 2) startNewHand();
-      // Auto-create an online room immediately so Host can share the invite link in 1 click!
-      if (Net && Net.isAvailable()) {
-        Net.createRoom(state.seats[0].name);
-      }
+      openInviteModal(urlRoom);
     }
   });
 })();
