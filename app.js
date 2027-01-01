@@ -225,6 +225,20 @@
         });
       }
       if (amount) setTimeout(() => this.floatAmount(seatId, amount), 420);
+    },
+
+    popEmoji(seatId, emoji) {
+      const l = this.layer();
+      if (!l || !emoji) return;
+      const pt = this.seatPt(seatId);
+      const el = document.createElement('div');
+      el.className = 'fx-emoji-pop';
+      el.textContent = emoji;
+      el.style.left = `${pt.x}px`;
+      el.style.top = `${pt.y - 18}px`;
+      l.appendChild(el);
+      SFX.card();
+      setTimeout(() => el.remove(), 1650);
     }
   };
 
@@ -393,6 +407,7 @@
   // =========================================================================
   const state = {
     view: 'lobby', // 'lobby' | 'room'
+    lobbyFilter: 'all',
     playerName: '',
     roomKey: null, // e.g. 'maubinh-1'
     game: 'lieng',
@@ -1731,7 +1746,9 @@
           <div class="bet-slider-box">
             <div class="quick-bets">
               <button class="qb-btn" data-qb="min">Min</button>
+              <button class="qb-btn" data-qb="third">⅓ Pot</button>
               <button class="qb-btn" data-qb="half">½ Pot</button>
+              <button class="qb-btn" data-qb="twothird">⅔ Pot</button>
               <button class="qb-btn" data-qb="pot">Pot</button>
               <button class="qb-btn" data-qb="allin">All-In</button>
             </div>
@@ -1860,34 +1877,50 @@
 
     const grid = document.getElementById('lobbyGamesGrid');
     if (!grid) return;
-    grid.innerHTML = GAME_CATALOG.map(g => `
-      <article class="lobby-game-card">
-        <div class="lgc-head">
-          <div class="lgc-title-wrap">
-            <div class="lgc-icon">${g.iconSvg}</div>
-            <div>
-              <div class="lgc-title">${g.name}</div>
-              <div class="lgc-sub">${g.desc}</div>
-            </div>
-          </div>
-          <span class="lgc-cap">Tối đa ${g.max} người</span>
-        </div>
-        <div class="lobby-rooms-list">
-          ${g.rooms.map(r => `
-            <div class="lobby-room-row">
-              <div class="lrr-info">
-                <span class="lrr-name"><span class="online-dot"></span>${g.name} — ${r.label}</span>
-                <span class="lrr-meta">${r.stakes} • Tối thiểu 2 người &amp; tất cả Sẵn sàng</span>
+
+    const tagClassByGame = {
+      lieng: 'tag-gold',
+      bacay: 'tag-red',
+      maubinh: 'tag-blue',
+      tienlen: '',
+      tienlenbac: 'tag-red',
+      samloc: 'tag-gold'
+    };
+
+    const gamesToShow = state.lobbyFilter === 'all'
+      ? GAME_CATALOG
+      : GAME_CATALOG.filter(g => g.key === state.lobbyFilter);
+
+    const rows = [];
+    gamesToShow.forEach(g => {
+      const tagCls = tagClassByGame[g.key] || '';
+      g.rooms.forEach(r => {
+        rows.push(`
+          <article class="xp-table-card" data-enter-room="${r.key}" title="Bấm để vào bàn ${g.name} — ${r.label}">
+            <div class="xp-tc-left">
+              <div class="xp-tc-badge">${g.iconSvg}</div>
+              <div class="xp-tc-meta">
+                <div class="xp-tc-top">
+                  <span class="xp-game-tag ${tagCls}">${g.name}</span>
+                  <span class="xp-tc-title">${r.label}</span>
+                </div>
+                <div class="xp-tc-stats">
+                  <span><span class="online-dot"></span> <strong>${r.stakes}</strong></span>
+                  <span>• Tối đa ${g.max} ghế</span>
+                  <span>• Sẵn sàng ≥2</span>
+                </div>
               </div>
-              <div class="lrr-actions">
-                <button class="btn btn-ghost btn-sm" data-copy-room="${r.key}" title="Copy link mời vào ${g.name} ${r.label}">🔗</button>
-                <button class="btn btn-primary btn-sm" data-enter-room="${r.key}">Vào Phòng →</button>
-              </div>
             </div>
-          `).join('')}
-        </div>
-      </article>
-    `).join('');
+            <div class="xp-tc-right">
+              <button class="btn btn-ghost btn-sm" data-copy-room="${r.key}" title="Copy link mời vào ${g.name} ${r.label}">🔗</button>
+              <button class="btn btn-primary btn-sm" data-enter-room="${r.key}">Vào Bàn</button>
+            </div>
+          </article>
+        `);
+      });
+    });
+
+    grid.innerHTML = rows.join('');
   }
 
   function showLobby() {
@@ -2190,6 +2223,10 @@
         else if (msg.type === 'TL_PLAY') TienLenEngine.handleRemotePlay(seatId, msg.cardIds);
         else if (msg.type === 'TL_PASS') TienLenEngine.passTurn(seatId);
         else if (msg.type === 'SAM_BAO') TienLenEngine.declareBaoSam(seatId);
+        else if (msg.type === 'EMOJI' && msg.emoji) {
+          FX.popEmoji(seatId, String(msg.emoji).slice(0, 4));
+          Net.broadcastEmoji(seatId, String(msg.emoji).slice(0, 4));
+        }
       },
       onGuestJoined(seatId, roomKey) {
         const meta = getRoomMeta(roomKey);
@@ -2198,8 +2235,25 @@
       },
       onGuestState(payload) {
         applyGuestState(payload);
+      },
+      onEmoji(seatId, emoji) {
+        if (seatId !== mySeatId()) {
+          FX.popEmoji(seatId, emoji);
+        }
       }
     });
+  }
+
+  function sendEmoji(emoji) {
+    const clean = String(emoji || '').slice(0, 4);
+    if (!clean) return;
+    const me = mySeatId();
+    FX.popEmoji(me, clean);
+    if (isGuest()) {
+      Net.sendToHost({ type: 'EMOJI', emoji: clean });
+    } else {
+      Net.broadcastEmoji(me, clean);
+    }
   }
 
   // =========================================================================
@@ -2214,21 +2268,52 @@
     document.getElementById('btnLobbyRules').addEventListener('click', () => {
       document.getElementById('rulesModal').classList.add('open');
     });
+    document.getElementById('lobbyFilterBar')?.addEventListener('click', (e) => {
+      const pill = e.target.closest('[data-filter]');
+      if (!pill) return;
+      state.lobbyFilter = pill.dataset.filter || 'all';
+      document.querySelectorAll('#lobbyFilterBar .xp-filter-pill').forEach(p => {
+        p.classList.toggle('active', p === pill);
+      });
+      renderLobby();
+    });
+
     document.getElementById('lobbyGamesGrid').addEventListener('click', (e) => {
-      const enterBtn = e.target.closest('[data-enter-room]');
-      if (enterBtn) {
-        enterRoom(enterBtn.dataset.enterRoom);
-        return;
-      }
       const copyBtn = e.target.closest('[data-copy-room]');
       if (copyBtn) {
+        e.stopPropagation();
         const u = new URL(window.location.href);
         u.searchParams.set('room', copyBtn.dataset.copyRoom);
         navigator.clipboard?.writeText(u.toString())
-          .then(() => showToast('Đã copy link mời phòng — gửi cho bạn bè!'))
+          .then(() => showToast('Đã copy link mời bàn — gửi cho bạn bè!'))
           .catch(() => showToast(u.toString()));
+        return;
+      }
+      const enterBtn = e.target.closest('[data-enter-room]');
+      if (enterBtn) {
+        enterRoom(enterBtn.dataset.enterRoom);
       }
     });
+
+    // Floating X-Poker Emoji Reaction Bar
+    const reactToggle = document.getElementById('btnReactToggle');
+    const reactTray = document.getElementById('xpReactTray');
+    if (reactToggle && reactTray) {
+      reactToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        reactTray.classList.toggle('open');
+      });
+      reactTray.addEventListener('click', (e) => {
+        const item = e.target.closest('[data-emoji]');
+        if (!item) return;
+        e.stopPropagation();
+        sendEmoji(item.dataset.emoji);
+        reactTray.classList.remove('open');
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#xpReactWrap')) reactTray.classList.remove('open');
+      });
+    }
 
     // Direct Invite Modal
     document.getElementById('inviteModalBody').addEventListener('click', (e) => {
@@ -2388,7 +2473,9 @@
       } else if (t.dataset.qb) {
         const rd = state.round, p = rd.players[me], maxBet = state.seats[me].chips + p.bet, minR = Math.min(maxBet, rd.currentBet + rd.minRaise);
         let val = minR;
-        if (t.dataset.qb === 'half') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round(rd.pot / 2)));
+        if (t.dataset.qb === 'third') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round(rd.pot / 3)));
+        else if (t.dataset.qb === 'half') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round(rd.pot / 2)));
+        else if (t.dataset.qb === 'twothird') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round((rd.pot * 2) / 3)));
         else if (t.dataset.qb === 'pot') val = Math.max(minR, Math.min(maxBet, rd.currentBet + rd.pot));
         else if (t.dataset.qb === 'allin') val = maxBet;
         state.localRaiseAmount = val;
