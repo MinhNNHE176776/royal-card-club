@@ -493,17 +493,21 @@
             cards: reveal ? p.cards : p.cards.map(() => null)
           };
         } else if (rd.game === 'maubinh') {
-          const reveal = isSelf || isShowdown;
+          const step = rd.revealStep || 0;
+          const r1 = isSelf || isShowdown || step >= 1;
+          const r2 = isSelf || isShowdown || step >= 2;
+          const r3 = isSelf || isShowdown || step >= 3;
           safePlayers[sid] = {
             seatId: p.seatId,
             ready: p.ready,
             netChi: p.netChi,
+            chiScores: p.chiScores || [0, 0, 0],
             tag: p.tag,
             tagClass: p.tagClass,
-            all: reveal ? p.all : [],
-            chi1: reveal ? p.chi1 : [],
-            chi2: reveal ? p.chi2 : [],
-            chi3: reveal ? p.chi3 : []
+            all: (isSelf || isShowdown) ? p.all : [],
+            chi1: r1 ? p.chi1 : [null, null, null],
+            chi2: r2 ? p.chi2 : [null, null, null, null, null],
+            chi3: r3 ? p.chi3 : [null, null, null, null, null]
           };
         } else if (isClimbingGame(rd.game)) {
           safePlayers[sid] = {
@@ -520,6 +524,7 @@
       safeRound = {
         game: rd.game,
         phase: rd.phase,
+        revealStep: rd.revealStep || 0,
         order: rd.order,
         players: safePlayers,
         pot: rd.pot,
@@ -605,6 +610,14 @@
       if (isClimbingGame(state.round.game) && state.round.tableCombo && (!prevRound.tableCombo || prevRound.tableOwnerId !== state.round.tableOwnerId || prevRound.tableCombo.label !== state.round.tableCombo.label)) {
         FX.playCards(state.round.tableOwnerId, state.round.tableCombo.cards.length);
         SFX.card();
+      }
+      if (state.round.game === 'maubinh' && state.round.phase === 'comparing' && state.round.revealStep !== prevRound.revealStep && state.round.revealStep >= 1 && state.round.revealStep <= 3) {
+        SFX.card();
+        const idx = state.round.revealStep - 1;
+        (state.round.order || []).forEach(sid => {
+          const sc = state.round.players?.[sid]?.chiScores?.[idx] || 0;
+          if (sc !== 0) FX.floatAmount(sid, sc * state.baseBet);
+        });
       }
       // Showdown winners payout burst
       if (state.round.phase === 'showdown' && prevRound.phase !== 'showdown') {
@@ -1011,37 +1024,93 @@
     finishAndScore() {
       if (isGuest()) return;
       const rd = state.round; if (!rd || rd.phase !== 'arranging') return;
-      rd.phase = 'showdown'; state.localSelectedMb = null;
-      const netChiMap = {}, lines = [];
-      rd.order.forEach(id => { netChiMap[id] = 0; });
+      rd.phase = 'comparing';
+      rd.revealStep = 0;
+      state.localSelectedMb = null;
+
+      // Precompute pairwise per-chi scores and total net chi
+      const netChiMap = {};
+      const perChiMap = {};
+      const lines = [];
+      rd.order.forEach(id => {
+        netChiMap[id] = 0;
+        perChiMap[id] = [0, 0, 0];
+      });
+
       for (let i = 0; i < rd.order.length; i++) {
         for (let j = i + 1; j < rd.order.length; j++) {
-          const idA = rd.order[i], idB = rd.order[j], res = R.MauBinhRules.scoreMatchup(rd.players[idA], rd.players[idB]);
-          netChiMap[idA] += res.total; netChiMap[idB] -= res.total;
+          const idA = rd.order[i], idB = rd.order[j];
+          const res = R.MauBinhRules.scoreMatchup(rd.players[idA], rd.players[idB]);
+          netChiMap[idA] += res.total;
+          netChiMap[idB] -= res.total;
+          for (let c = 0; c < 3; c++) {
+            perChiMap[idA][c] += (res.chiResults[c] || 0);
+            perChiMap[idB][c] -= (res.chiResults[c] || 0);
+          }
           if (idA === 0 || idB === 0) {
             const oppId = idA === 0 ? idB : idA, myDelta = idA === 0 ? res.total : -res.total;
             lines.push(`vs ${state.seats[oppId].name}: ${myDelta >= 0 ? '+' : ''}${myDelta} chi ${res.note ? `(${res.note})` : ''}`);
           }
         }
       }
-      let maxChi = -Infinity;
-      const deltas = {};
+
       rd.order.forEach(id => {
-        const netChi = netChiMap[id], deltaChips = netChi * state.baseBet;
-        deltas[id] = deltaChips;
-        state.seats[id].chips = Math.max(0, state.seats[id].chips + deltaChips);
-        if (netChi > maxChi) maxChi = netChi;
-        rd.players[id].tag = `${netChi >= 0 ? '+' : ''}${netChi} chi (${deltaChips >= 0 ? '+' : ''}${fmtChips(deltaChips)})`;
-        rd.players[id].tagClass = netChi > 0 ? 'tag-win' : netChi < 0 ? 'tag-fold' : 'tag-info';
+        rd.players[id].chiScores = perChiMap[id];
       });
-      rd.winners = rd.order.filter(id => netChiMap[id] === maxChi && maxChi > 0);
-      rd.banner = lines.length ? lines.join(' • ') : 'Đã so 3 Chi hoàn tất!';
-      resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
-      Object.entries(deltas).forEach(([sid, d]) => {
-        if (d > 0) FX.awardWin(Number(sid), d);
-        else if (d < 0) FX.floatAmount(Number(sid), d);
-      });
+
+      const runStep = (stepNum, title) => {
+        if (!state.round || state.round !== rd) return;
+        rd.revealStep = stepNum;
+        rd.banner = title;
+        rd.order.forEach(id => {
+          const p = rd.players[id];
+          const v = R.MauBinhRules.validateArrangement(p.chi1, p.chi2, p.chi3);
+          const ev = stepNum === 1 ? v.e1 : stepNum === 2 ? v.e2 : v.e3;
+          const sc = p.chiScores[stepNum - 1];
+          p.tag = v.isLung ? 'BINH LỦNG' : `${ev.label} (${sc >= 0 ? '+' : ''}${sc} chi)`;
+          p.tagClass = sc > 0 ? 'tag-win' : sc < 0 ? 'tag-fold' : 'tag-info';
+        });
+        SFX.card();
+        renderAll();
+        rd.order.forEach(id => {
+          const sc = rd.players[id].chiScores[stepNum - 1];
+          if (sc !== 0) FX.floatAmount(id, sc * state.baseBet);
+        });
+      };
+
+      // Step 1: Chi Đầu (3 lá)
+      runStep(1, '🃏 SO CHI ĐẦU (3 lá)...');
+
+      // Step 2: Chi Giữa (5 lá)
+      schedule(() => runStep(2, '🃏 SO CHI GIỮA (5 lá)...'), 1900);
+
+      // Step 3: Chi Cuối (5 lá)
+      schedule(() => runStep(3, '🃏 SO CHI CUỐI (5 lá)...'), 3800);
+
+      // Step 4: Final Settlement (all 3 Chi open!)
+      schedule(() => {
+        if (!state.round || state.round !== rd) return;
+        rd.phase = 'showdown';
+        rd.revealStep = 4;
+        let maxChi = -Infinity;
+        const deltas = {};
+        rd.order.forEach(id => {
+          const netChi = netChiMap[id], deltaChips = netChi * state.baseBet;
+          deltas[id] = deltaChips;
+          state.seats[id].chips = Math.max(0, state.seats[id].chips + deltaChips);
+          if (netChi > maxChi) maxChi = netChi;
+          rd.players[id].tag = `Tổng: ${netChi >= 0 ? '+' : ''}${netChi} chi (${deltaChips >= 0 ? '+' : ''}${fmtChips(deltaChips)})`;
+          rd.players[id].tagClass = netChi > 0 ? 'tag-win' : netChi < 0 ? 'tag-fold' : 'tag-info';
+        });
+        rd.winners = rd.order.filter(id => netChiMap[id] === maxChi && maxChi > 0);
+        rd.banner = lines.length ? `🏆 KẾT QUẢ: ${lines.join(' • ')}` : '🏆 Đã so 3 Chi hoàn tất!';
+        resetHumanReady();
+        SFX.win(); savePersisted(); renderAll();
+        Object.entries(deltas).forEach(([sid, d]) => {
+          if (d > 0) FX.awardWin(Number(sid), d);
+          else if (d < 0) FX.floatAmount(Number(sid), d);
+        });
+      }, 5700);
     }
   };
 
@@ -1405,10 +1474,28 @@
           const cnt = p.cardCount !== undefined ? p.cardCount : (p.cards ? p.cards.length : 0);
           cardsHTML = Array.from({ length: Math.min(3, cnt) }).map(() => renderCardHTML(null, { mini: true, faceDown: true })).join('') + `<span class="card-count-badge tabular">${cnt} lá</span>`;
         } else if (state.game === 'maubinh' && !isHero) {
-          if (rd.phase === 'showdown' && p.chi1 && p.chi1.length === 3) {
-            const v = R.MauBinhRules.validateArrangement(p.chi1, p.chi2, p.chi3);
-            cardsHTML = `<span class="seat-status-tag tag-info">${v.isLung ? 'BINH LỦNG' : `${v.e3.label} / ${v.e2.label}`}</span>`;
-          } else cardsHTML = renderCardHTML(null, { mini: true, faceDown: true }) + `<span class="card-count-badge">13 lá</span>`;
+          if (rd.phase === 'comparing' || rd.phase === 'showdown') {
+            const step = rd.revealStep || 4;
+            const scores = p.chiScores || [0, 0, 0];
+            const mkRow = (rowNum, cardsArr) => {
+              const revealed = step >= rowNum;
+              const isActive = rd.phase === 'comparing' && step === rowNum;
+              const sc = scores[rowNum - 1] || 0;
+              const deltaHTML = revealed
+                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc}</span>`
+                : '';
+              const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { mini: true, faceDown: !revealed || !c })).join('');
+              return `<div class="mb-seat-row ${isActive ? 'mb-row-active mb-row-flip' : ''}">${cardsRow}${deltaHTML}</div>`;
+            };
+            cardsHTML = `
+              <div class="mb-seat-grid">
+                ${mkRow(1, p.chi1)}
+                ${mkRow(2, p.chi2)}
+                ${mkRow(3, p.chi3)}
+              </div>`;
+          } else {
+            cardsHTML = renderCardHTML(null, { mini: true, faceDown: true }) + `<span class="card-count-badge">13 lá</span>`;
+          }
         }
       }
 
@@ -1519,22 +1606,33 @@
       const val = R.MauBinhRules.validateArrangement(p.chi1, p.chi2, p.chi3);
       const sp = R.MauBinhRules.checkSpecial(p.all, p.chi1, p.chi2, p.chi3);
       const sel = state.localSelectedMb;
+      const step = rd.revealStep || 0;
+      const scores = p.chiScores || [0, 0, 0];
+      const isComparingOrDone = rd.phase === 'comparing' || rd.phase === 'showdown';
 
-      const renderChiRow = (chiKey, title, cards, evalObj) => `
-        <div class="mb-chi-row">
-          <div class="mb-chi-meta"><span class="mb-chi-title">${title}</span><span class="mb-chi-rank">${evalObj.label}</span></div>
+      const renderChiRow = (rowNum, chiKey, title, cards, evalObj) => {
+        const isActive = rd.phase === 'comparing' && step === rowNum;
+        const showScore = isComparingOrDone && step >= rowNum;
+        const sc = scores[rowNum - 1] || 0;
+        const deltaBadge = showScore
+          ? ` <span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc} chi</span>`
+          : '';
+        return `
+        <div class="mb-chi-row ${isActive ? 'mb-row-active mb-row-flip' : ''}" style="padding:3px 6px;border-radius:8px;border:1px solid transparent;">
+          <div class="mb-chi-meta"><span class="mb-chi-title">${title}${deltaBadge}</span><span class="mb-chi-rank">${evalObj.label}</span></div>
           <div class="mb-chi-cards">${cards.map((c, idx) => renderCardHTML(c, {
             extraClass: 'mb-card', selected: sel && sel.chi === chiKey && sel.idx === idx, dataAttr: `data-mb-chi="${chiKey}" data-mb-idx="${idx}"`
           })).join('')}</div>
         </div>`;
+      };
 
       tray.innerHTML = `
         <div class="mb-board">
           ${sp ? `<div class="seat-status-tag tag-win" style="text-align:center;">✨ MẬU BINH ĂN TRẮNG: ${sp.label} (+${sp.chiBonus} chi/người)</div>` : ''}
-          ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu (nhấn 2 lá để đổi vị trí)</div>` : ''}
-          ${renderChiRow('chi1', 'Chi Đầu (3 lá)', p.chi1, val.e1)}
-          ${renderChiRow('chi2', 'Chi Giữa (5 lá)', p.chi2, val.e2)}
-          ${renderChiRow('chi3', 'Chi Cuối (5 lá)', p.chi3, val.e3)}
+          ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu (kéo hoặc bấm 2 lá để đổi)</div>` : ''}
+          ${renderChiRow(1, 'chi1', 'Chi Đầu (3 lá)', p.chi1, val.e1)}
+          ${renderChiRow(2, 'chi2', 'Chi Giữa (5 lá)', p.chi2, val.e2)}
+          ${renderChiRow(3, 'chi3', 'Chi Cuối (5 lá)', p.chi3, val.e3)}
         </div>`;
       return;
     }
@@ -1639,6 +1737,16 @@
 
     if (state.game === 'maubinh') {
       const heroP = rd.players[me];
+      if (rd.phase === 'comparing') {
+        const stepLabel = rd.revealStep === 1 ? 'Đang so Chi Đầu (3 lá)...' : rd.revealStep === 2 ? 'Đang so Chi Giữa (5 lá)...' : 'Đang so Chi Cuối (5 lá)...';
+        leftEl.innerHTML = `
+          <div class="hero-hand-summary">
+            <span class="hero-strength-label">🃏 ${stepLabel}</span>
+            <span class="hero-hint-sub">Tất cả người chơi lần lượt mở từng Chi</span>
+          </div>`;
+        ctrlEl.innerHTML = `<span class="hero-hint-sub">⏳ Đang so bài...</span>`;
+        return;
+      }
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
           <span class="hero-strength-label">Xếp bài Mậu Binh (13 lá)</span>
