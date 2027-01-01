@@ -68,7 +68,8 @@
       const l = this.layer();
       if (!l) return { x: 0, y: 0 };
       const lRect = l.getBoundingClientRect();
-      const plate = document.querySelector(`[data-open-host="${seatId}"]`);
+      const plate = document.querySelector(`[data-mb-panel-seat="${seatId}"]`)
+        || document.querySelector(`[data-open-host="${seatId}"]`);
       if (!plate) return this.centerPt();
       const r = plate.getBoundingClientRect();
       return {
@@ -1933,44 +1934,61 @@
       potEl.style.display = 'none';
       const me = mySeatId();
       const step = rd.revealStep || 4;
-      const oppIds = (rd.order || []).filter(id => id !== me);
+      // Show ALL players (2-4P) side-by-side using full screen width, with Hero first!
+      const orderedIds = (rd.order || []).slice().sort((a, b) => (a === me ? -1 : b === me ? 1 : a - b));
       centerCards.innerHTML = `
-        <div class="mb-showdown-arena">
-          ${oppIds.map(sid => {
+        <div class="mb-full-grid">
+          ${orderedIds.map(sid => {
             const seat = state.seats[sid];
             const p = rd.players[sid];
             if (!seat || !p) return '';
+            const isHero = sid === me;
             const scores = p.chiScores || [0, 0, 0];
             const isWin = (rd.winners || []).includes(sid);
-            // GDD F-07: revealStep 1 = Chi Cuối (idx 2), 2 = Chi Giữa (idx 1), 3 = Chi Đầu (idx 0)
-            const mkRow = (revealAtStep, chiIdx, cardsArr) => {
-              const revealed = step >= revealAtStep;
+
+            const mkChiBox = (revealAtStep, chiIdx, title, cardsArr, isThree) => {
+              const revealed = isHero || step >= revealAtStep;
               const isActive = rd.phase === 'comparing' && step === revealAtStep;
+              const showScore = step >= revealAtStep;
               const sc = scores[chiIdx] || 0;
-              const deltaHTML = revealed
-                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc}</span>`
-                : '';
-              const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { mini: true, faceDown: !revealed || !c })).join('');
-              return `<div class="mb-seat-row ${isActive ? 'mb-row-active mb-row-flip' : ''}">${cardsRow}${deltaHTML}</div>`;
-            };
-            let rankNote = p.tag || '';
-            if (rd.phase === 'comparing' && step >= 1 && step <= 3) {
-              const arr = step === 1 ? p.chi1 : step === 2 ? p.chi2 : p.chi3;
-              if (arr && arr.every(Boolean)) {
-                const ev = step === 1 ? R.MauBinhRules.evaluateThree(arr) : R.MauBinhRules.evaluateFive(arr);
-                rankNote = ev.label;
+              let rankTxt = '—';
+              if (revealed && cardsArr && cardsArr.every(Boolean)) {
+                rankTxt = (isThree ? R.MauBinhRules.evaluateThree(cardsArr) : R.MauBinhRules.evaluateFive(cardsArr)).label;
               }
-            }
+              const deltaHTML = showScore
+                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc} chi</span>`
+                : '';
+              const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { faceDown: !revealed || !c })).join('');
+              return `
+                <div class="mb-pbox-chi ${isActive ? 'mb-row-active mb-row-flip' : ''}">
+                  <div class="mb-pbox-chi-meta">
+                    <span>${title} ${deltaHTML}</span>
+                    <span class="mb-pbox-chi-rank">${rankTxt}</span>
+                  </div>
+                  <div class="mb-pbox-cards">${cardsRow}</div>
+                </div>`;
+            };
+
+            const readyPill = rd.phase === 'showdown'
+              ? (seat.ready ? `<span style="color:#6ef2b8;">✓ Sẵn sàng</span>` : `<span style="color:var(--gold);">⏳ Chờ</span>`)
+              : '';
+
             return `
-              <div class="mb-opp-panel ${isWin ? 'is-winner' : ''}">
-                <div class="mb-opp-head">
-                  <span>${seat.name}</span>
-                  <span style="color:var(--gold);" class="tabular">${fmtChips(seat.chips)}</span>
+              <div class="mb-player-box ${isHero ? 'is-hero' : ''} ${isWin ? 'is-winner' : ''}" data-mb-panel-seat="${sid}">
+                <div class="mb-pbox-head">
+                  <div class="mb-pbox-user">
+                    <span class="mb-pbox-avatar" style="background:${seat.color}">${seat.avatar}</span>
+                    <span class="mb-pbox-name">${seat.name}${isHero ? ' (Bạn)' : ''}</span>
+                  </div>
+                  <span class="mb-pbox-chips tabular">${fmtChips(seat.chips)}</span>
                 </div>
-                ${mkRow(1, 0, p.chi1)}
-                ${mkRow(2, 1, p.chi2)}
-                ${mkRow(3, 2, p.chi3)}
-                <div class="mb-opp-rank">${rankNote}</div>
+                ${mkChiBox(1, 0, 'Chi Đầu (3 lá)', p.chi1, true)}
+                ${mkChiBox(2, 1, 'Chi Giữa (5 lá)', p.chi2, false)}
+                ${mkChiBox(3, 2, 'Chi Cuối (5 lá)', p.chi3, false)}
+                <div class="mb-pbox-foot">
+                  <span style="color:${p.tagClass === 'tag-win' ? '#7af5be' : p.tagClass === 'tag-fold' ? '#ff99a2' : 'var(--gold)'};">${p.tag || ''}</span>
+                  ${readyPill}
+                </div>
               </div>`;
           }).join('')}
         </div>`;
@@ -2256,6 +2274,8 @@
     if (state.theme === 'crimson') document.body.classList.add('theme-crimson');
     if (state.theme === 'navy') document.body.classList.add('theme-navy');
     document.body.classList.toggle('deck-2color', !state.deck4Color);
+    const isMbFull = state.view === 'room' && state.game === 'maubinh' && state.round && (state.round.phase === 'comparing' || state.round.phase === 'showdown');
+    document.body.classList.toggle('mb-full-arena', !!isMbFull);
     if (state.view !== 'room') return;
     renderHudRoomHeader();
     renderSeats();
@@ -2334,6 +2354,7 @@
       u.searchParams.delete('room');
       window.history.replaceState({}, '', u.toString());
     } catch (_) {}
+    document.body.classList.remove('mb-full-arena');
     document.getElementById('tableShell').style.display = 'none';
     document.getElementById('lobbyScreen').style.display = 'flex';
     renderLobby();
