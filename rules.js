@@ -1025,6 +1025,11 @@
       return TienLenRules.calculatePenalties(hand);
     },
 
+    isForbiddenLastTwo(combo, hand) {
+      if (!combo || !hand || !hand.length) return false;
+      return combo.cards.length === hand.length && combo.cards.some(c => c.rank === 2);
+    },
+
     findValidPlays(hand, tableCombo, mustInclude3S) {
       const sorted = this.sortHand(hand);
       const candidates = [];
@@ -1074,6 +1079,7 @@
       const seen = new Set();
       return candidates.filter(combo => {
         if (!combo) return false;
+        if (this.isForbiddenLastTwo(combo, hand)) return false;
         if (mustInclude3S && !combo.cards.some(c => c.rank === 3 && c.suit === 'S')) return false;
         if (!this.canBeat(combo, tableCombo)) return false;
         const key = combo.cards.map(c => c.id).join('-');
