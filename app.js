@@ -1475,24 +1475,7 @@
           cardsHTML = Array.from({ length: Math.min(3, cnt) }).map(() => renderCardHTML(null, { mini: true, faceDown: true })).join('') + `<span class="card-count-badge tabular">${cnt} lá</span>`;
         } else if (state.game === 'maubinh' && !isHero) {
           if (rd.phase === 'comparing' || rd.phase === 'showdown') {
-            const step = rd.revealStep || 4;
-            const scores = p.chiScores || [0, 0, 0];
-            const mkRow = (rowNum, cardsArr) => {
-              const revealed = step >= rowNum;
-              const isActive = rd.phase === 'comparing' && step === rowNum;
-              const sc = scores[rowNum - 1] || 0;
-              const deltaHTML = revealed
-                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc}</span>`
-                : '';
-              const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { mini: true, faceDown: !revealed || !c })).join('');
-              return `<div class="mb-seat-row ${isActive ? 'mb-row-active mb-row-flip' : ''}">${cardsRow}${deltaHTML}</div>`;
-            };
-            cardsHTML = `
-              <div class="mb-seat-grid">
-                ${mkRow(1, p.chi1)}
-                ${mkRow(2, p.chi2)}
-                ${mkRow(3, p.chi3)}
-              </div>`;
+            cardsHTML = ''; // Full 3-Chi cards are displayed prominently in the center showdown arena!
           } else {
             cardsHTML = renderCardHTML(null, { mini: true, faceDown: true }) + `<span class="card-count-badge">13 lá</span>`;
           }
@@ -1519,10 +1502,15 @@
       else if (p && p.tag) tagHTML = `<div class="seat-status-tag ${p.tagClass || ''}">${p.tag}</div>`;
 
       const onlineDot = seat.isRemote ? `<span class="online-dot" title="Người chơi Online"></span>` : '';
+      // Place cards BELOW plate for Hero and Top-row seats so they NEVER clip off the top edge!
+      const isTopSeat = (maxCap === 4 && visualSlot === 2)
+        || (maxCap === 5 && (visualSlot === 2 || visualSlot === 3))
+        || (maxCap === 6 && visualSlot === 3);
+      const cardsBelow = isHero || isTopSeat;
 
       html += `
         <div class="seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}">
-          ${!isHero && cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}
+          ${!cardsBelow && cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}
           ${betHTML}
           <div class="seat-card-plate" data-open-host="${seatId}" title="${isGuest() ? seat.name : `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}`}">
             <div class="avatar-wrap">
@@ -1538,7 +1526,7 @@
             </div>
           </div>
           ${tagHTML}
-          ${isHero && cardsHTML ? `<div class="seat-cards-row" style="margin-top:2px;">${cardsHTML}</div>` : ''}
+          ${cardsBelow && cardsHTML ? `<div class="seat-cards-row" style="margin-top:2px;">${cardsHTML}</div>` : ''}
         </div>
       `;
     }
@@ -1579,6 +1567,51 @@
       centerCards.innerHTML = rd.tableCombo
         ? rd.tableCombo.cards.map(c => renderCardHTML(c)).join('')
         : `<span style="font-size:12px;color:rgba(255,255,255,0.55);font-weight:700;">Bàn trống — Mở vòng mới</span>`;
+    } else if (state.game === 'maubinh' && (rd.phase === 'comparing' || rd.phase === 'showdown')) {
+      potEl.style.display = 'none';
+      const me = mySeatId();
+      const step = rd.revealStep || 4;
+      const oppIds = (rd.order || []).filter(id => id !== me);
+      centerCards.innerHTML = `
+        <div class="mb-showdown-arena">
+          ${oppIds.map(sid => {
+            const seat = state.seats[sid];
+            const p = rd.players[sid];
+            if (!seat || !p) return '';
+            const scores = p.chiScores || [0, 0, 0];
+            const isWin = (rd.winners || []).includes(sid);
+            const mkRow = (rowNum, cardsArr) => {
+              const revealed = step >= rowNum;
+              const isActive = rd.phase === 'comparing' && step === rowNum;
+              const sc = scores[rowNum - 1] || 0;
+              const deltaHTML = revealed
+                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc}</span>`
+                : '';
+              const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { mini: true, faceDown: !revealed || !c })).join('');
+              return `<div class="mb-seat-row ${isActive ? 'mb-row-active mb-row-flip' : ''}">${cardsRow}${deltaHTML}</div>`;
+            };
+            // Evaluate currently comparing chi label if revealed
+            let rankNote = p.tag || '';
+            if (rd.phase === 'comparing' && step >= 1 && step <= 3) {
+              const arr = step === 1 ? p.chi1 : step === 2 ? p.chi2 : p.chi3;
+              if (arr && arr.every(Boolean)) {
+                const ev = step === 1 ? R.MauBinhRules.evaluateThree(arr) : R.MauBinhRules.evaluateFive(arr);
+                rankNote = ev.label;
+              }
+            }
+            return `
+              <div class="mb-opp-panel ${isWin ? 'is-winner' : ''}">
+                <div class="mb-opp-head">
+                  <span>${seat.name}</span>
+                  <span style="color:var(--gold);" class="tabular">${fmtChips(seat.chips)}</span>
+                </div>
+                ${mkRow(1, p.chi1)}
+                ${mkRow(2, p.chi2)}
+                ${mkRow(3, p.chi3)}
+                <div class="mb-opp-rank">${rankNote}</div>
+              </div>`;
+          }).join('')}
+        </div>`;
     } else {
       potEl.style.display = 'none';
       centerCards.innerHTML = '';
