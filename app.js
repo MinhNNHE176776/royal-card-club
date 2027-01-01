@@ -1870,6 +1870,7 @@
               <button class="chip-pill-btn" data-add-chip="${s.id}" data-amt="100000">+100K</button>
               <button class="chip-pill-btn" data-add-chip="${s.id}" data-amt="1000000">+1M</button>
               <button class="chip-pill-btn neg" data-add-chip="${s.id}" data-amt="-50000">-50K</button>
+              ${s.isRemote ? `<button class="chip-pill-btn neg" data-kick-seat="${s.id}" title="Mời người chơi này rời bàn">✕ Đá</button>` : ''}
             </div>
           </div>
         `).join('')}
@@ -2189,6 +2190,11 @@
       if (btn.id === 'btnCloseHostDone') { document.getElementById('hostModal').classList.remove('open'); return; }
       if (btn.id === 'btnAddBotModal') { addOneBot(); return; }
       if (btn.id === 'btnRemoveAllBots') { removeAllBots(); return; }
+      if (btn.dataset.kickSeat !== undefined) {
+        Net.kickSeat(Number(btn.dataset.kickSeat));
+        renderHostModal();
+        return;
+      }
       if (btn.dataset.addChip !== undefined) {
         const id = Number(btn.dataset.addChip);
         state.seats[id].chips = Math.max(0, state.seats[id].chips + Number(btn.dataset.amt));
