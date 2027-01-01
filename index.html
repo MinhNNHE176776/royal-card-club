@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROYAL CLUB — X-Poker Style • Liêng • 3 Cây • Mậu Binh • Tiến Lên • Sâm Lốc</title>
   <meta name="description" content="Sảnh bài chuẩn X-Poker UI/UX: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam, Tiến Lên Miền Bắc, Sâm Lốc. Mỗi bộ môn có sẵn 2 bàn online, Host cấp chip tự do." />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
   <!-- =====================================================================
@@ -76,6 +76,7 @@
         <button class="xp-float-btn gold" id="btnHostModal" title="Quản lý Chip & Ghế (Host)">
           💰 <span class="btn-txt">Chip</span>
         </button>
+        <button class="xp-float-btn icon-only" id="btnGameLog" title="Nhật ký ván & Lịch sử (WPT/N8)">📜</button>
         <button class="xp-float-btn icon-only" id="btnLastMbResult" title="Kết quả ván Mậu Binh vừa rồi" style="display:none;">📊</button>
         <button class="xp-float-btn icon-only" id="btnRulesModal" title="Luật chơi">📖</button>
         <button class="xp-float-btn icon-only" id="btnDeckToggle" title="Đổi bài 4 màu X-Poker / 2 màu">🃏</button>
@@ -227,12 +228,23 @@
     </div>
   </div>
 
+  <!-- GAME LOG & HAND HISTORY MODAL (WPT-02 / N8-04 / C07) -->
+  <div class="modal-backdrop" id="gameLogModal" role="dialog" aria-modal="true" aria-label="Nhật ký ván chơi">
+    <div class="modal-panel" style="width:min(520px,95vw);">
+      <div class="modal-header">
+        <h2>📜 NHẬT KÝ BÀN &amp; LỊCH SỬ VÁN</h2>
+        <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="gameLogModalBody"></div>
+    </div>
+  </div>
+
   <!-- TOAST STACK -->
   <div class="toast-stack" id="toastStack"></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="rules.js?v=15"></script>
-  <script src="net.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="rules.js?v=16"></script>
+  <script src="net.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
