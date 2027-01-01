@@ -260,9 +260,43 @@
     'linear-gradient(135deg,#475569,#1e293b)'
   ];
 
+  const GAME_ICONS = {
+    lieng: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="6" y="10" width="18" height="26" rx="3" transform="rotate(-14 15 23)" fill="#fcfbf8" stroke="#c89332" stroke-width="1.5"/>
+      <rect x="15" y="7" width="18" height="26" rx="3" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.6"/>
+      <rect x="24" y="10" width="18" height="26" rx="3" transform="rotate(14 33 23)" fill="#fcfbf8" stroke="#c89332" stroke-width="1.5"/>
+      <text x="24" y="21" text-anchor="middle" fill="#c92632" font-size="11" font-weight="900" font-family="sans-serif">A♦</text>
+      <circle cx="35" cy="35" r="8" fill="#e5b85c" stroke="#fff4d2" stroke-width="1.8" stroke-dasharray="3 2"/>
+      <text x="35" y="38.5" text-anchor="middle" fill="#1a1205" font-size="9" font-weight="900" font-family="sans-serif">$</text>
+    </svg>`,
+    bacay: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="7" y="11" width="17" height="24" rx="3" transform="rotate(-12 15 23)" fill="#fcfbf8" stroke="#c89332" stroke-width="1.5"/>
+      <rect x="16" y="8" width="17" height="24" rx="3" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.6"/>
+      <rect x="25" y="11" width="17" height="24" rx="3" transform="rotate(12 33 23)" fill="#fcfbf8" stroke="#c89332" stroke-width="1.5"/>
+      <text x="24.5" y="22" text-anchor="middle" fill="#c92632" font-size="12" font-weight="900" font-family="sans-serif">♦</text>
+      <circle cx="24" cy="36" r="8.5" fill="#1fb878" stroke="#fff5d6" stroke-width="1.6"/>
+      <text x="24" y="39.5" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="900" font-family="sans-serif">10</text>
+    </svg>`,
+    maubinh: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="13" y="5" width="22" height="9" rx="2.5" fill="#e5b85c" opacity="0.92"/>
+      <rect x="8" y="18" width="32" height="10" rx="2.5" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.5"/>
+      <rect x="5" y="32" width="38" height="11" rx="2.5" fill="#fcfbf8" stroke="#c89332" stroke-width="1.5"/>
+      <text x="24" y="12" text-anchor="middle" fill="#1a1205" font-size="7.5" font-weight="900" font-family="sans-serif">CHI 1</text>
+      <text x="24" y="25.5" text-anchor="middle" fill="#c92632" font-size="8.5" font-weight="900" font-family="sans-serif">♥ ♦ ♣ ♠</text>
+      <text x="24" y="40" text-anchor="middle" fill="#181c24" font-size="8.5" font-weight="900" font-family="sans-serif">CHI CUỐI</text>
+    </svg>`,
+    tienlen: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="7" y="12" width="20" height="28" rx="3.5" transform="rotate(-10 17 26)" fill="#fcfbf8" stroke="#94a3b8" stroke-width="1.5"/>
+      <text x="15" y="26" text-anchor="middle" fill="#161b24" font-size="11" font-weight="900" font-family="sans-serif" transform="rotate(-10 15 26)">3♠</text>
+      <rect x="20" y="7" width="21" height="29" rx="3.5" transform="rotate(10 30 21)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.8"/>
+      <text x="31" y="22" text-anchor="middle" fill="#c92632" font-size="12" font-weight="900" font-family="sans-serif" transform="rotate(10 31 22)">2♥</text>
+      <path d="M29 33l3-5 3 5h-6z" fill="#e5b85c"/>
+    </svg>`
+  };
+
   const GAME_CATALOG = [
     {
-      key: 'lieng', name: 'LIÊNG', icon: '🔥', max: 6,
+      key: 'lieng', name: 'LIÊNG', icon: '♠', iconSvg: GAME_ICONS.lieng, max: 6,
       desc: '3 lá Poker • Sáp > Liêng > Ảnh > Điểm',
       rooms: [
         { key: 'lieng-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Sàn 2K' },
@@ -270,7 +304,7 @@
       ]
     },
     {
-      key: 'bacay', name: '3 CÂY', icon: '🎴', max: 6,
+      key: 'bacay', name: '3 CÂY', icon: '♦', iconSvg: GAME_ICONS.bacay, max: 6,
       desc: 'Bộ 36 lá A–9 • Cầm Chương • 10đ A♦',
       rooms: [
         { key: 'bacay-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Cược 2K' },
@@ -278,7 +312,7 @@
       ]
     },
     {
-      key: 'maubinh', name: 'MẬU BINH', icon: '🀄', max: 4,
+      key: 'maubinh', name: 'MẬU BINH', icon: '♣', iconSvg: GAME_ICONS.maubinh, max: 4,
       desc: '13 lá 3 Chi • Xếp bài & So Hàng Đặc Biệt',
       rooms: [
         { key: 'maubinh-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Chi' },
@@ -286,7 +320,7 @@
       ]
     },
     {
-      key: 'tienlen', name: 'TIẾN LÊN MIỀN NAM', icon: '♠', max: 4,
+      key: 'tienlen', name: 'TIẾN LÊN MIỀN NAM', icon: '♥', iconSvg: GAME_ICONS.tienlen, max: 4,
       desc: '13 lá • 3♠ đi trước • Chặt Heo & Hàng',
       rooms: [
         { key: 'tienlen-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
@@ -1521,7 +1555,7 @@
       <article class="lobby-game-card">
         <div class="lgc-head">
           <div class="lgc-title-wrap">
-            <div class="lgc-icon">${g.icon}</div>
+            <div class="lgc-icon">${g.iconSvg}</div>
             <div>
               <div class="lgc-title">${g.name}</div>
               <div class="lgc-sub">${g.desc}</div>
