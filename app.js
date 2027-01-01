@@ -2284,7 +2284,6 @@
       const hasUndo = state.mbUndoStack.length > 0;
       ctrlEl.innerHTML = `
         <button class="btn btn-ghost" id="btnMbUndo" ${!hasUndo ? 'disabled' : ''}>↩ Hoàn Tác</button>
-        <button class="btn btn-ghost" id="btnMbSuggest">💡 Gợi Ý</button>
         <button class="btn btn-ghost" id="btnMbSwap">⇅ 2↔3</button>
         <button class="btn btn-primary" id="btnMbLock" ${!validCheck.ok ? 'disabled' : ''}>✓ Chốt Bài</button>`;
       return;
