@@ -1244,15 +1244,7 @@
       const p = rd && rd.players && rd.players[seatId];
       if (!rd || rd.phase !== 'arranging' || !p || p.ready) return;
       if (seatId === mySeatId() && state.mbSubmitting) return;
-
-      const check = this.isArrangementValid(p);
-      if (!check.ok) {
-        if (seatId === mySeatId()) {
-          showToast(`❌ Không thể chốt: ${check.reason}`);
-          SFX.error();
-        }
-        return;
-      }
+      if (!p.chi1 || p.chi1.length !== 3 || !p.chi2 || p.chi2.length !== 5 || !p.chi3 || p.chi3.length !== 5) return;
 
       if (isGuest()) {
         state.mbSubmitting = true;
@@ -1292,19 +1284,10 @@
         const p = rd.players[id];
         if (p.ready) return;
         const check = this.isArrangementValid(p);
-        if (check.ok) {
-          p.ready = true;
-          p.tag = 'Tự chốt (hết giờ)';
-          p.tagClass = 'tag-call';
-          autoNotes.push(`${state.seats[id].name}: giữ bản hợp lệ`);
-        } else {
-          const arr = R.MauBinhRules.autoArrange(p.all);
-          p.chi1 = arr.chi1; p.chi2 = arr.chi2; p.chi3 = arr.chi3;
-          p.ready = true;
-          p.tag = 'Tự xếp (hết giờ)';
-          p.tagClass = 'tag-info';
-          autoNotes.push(`${state.seats[id].name}: tự xếp hợp lệ`);
-        }
+        p.ready = true;
+        p.tag = check.ok ? 'Tự chốt (hết giờ)' : 'Binh lủng (hết giờ)';
+        p.tagClass = check.ok ? 'tag-call' : 'tag-fold';
+        autoNotes.push(`${state.seats[id].name}: ${check.ok ? 'tự chốt' : 'binh lủng'}`);
       });
       if (autoNotes.length) {
         const msg = `⏰ Hết giờ xếp bài! ${autoNotes.join(' • ')}`;
@@ -2134,7 +2117,7 @@
           ${rd.phase === 'arranging' && p.ready ? `<div class="mb-locked-banner">🔒 Đã chốt bài (chỉ xem) — Đang chờ người chơi khác...</div>` : ''}
           ${rd.phase === 'arranging' && !p.ready && state.mbSubmitting ? `<div class="mb-locked-banner">⏳ Đang gửi chốt bài lên chủ bàn...</div>` : ''}
           ${sp ? `<div class="seat-status-tag tag-win" style="text-align:center;">✨ MẬU BINH ĂN TRẮNG: ${sp.label} (+${sp.chiBonus} chi/người)</div>` : ''}
-          ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu (không thể chốt cho đến khi hợp lệ)</div>` : ''}
+          ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ CẢNH BÁO BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu</div>` : ''}
           ${suggestBarHTML}
           ${renderChiRow(1, 0, 'chi1', 'Chi Đầu', 3, p.chi1, val.e1, c2LtC1 ? 'Lớn hơn Chi Giữa' : '')}
           ${renderChiRow(2, 1, 'chi2', 'Chi Giữa', 5, p.chi2, val.e2, c2LtC1 ? 'Nhỏ hơn Chi Đầu' : (c3LtC2 ? 'Lớn hơn Chi Cuối' : ''))}
@@ -2272,7 +2255,7 @@
       const locked = !!heroP.ready || state.mbSubmitting;
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
-          <span class="hero-strength-label">${locked ? '🔒 Đã chốt bài' : (validCheck.ok ? '✓ Bài hợp lệ — Sẵn sàng chốt' : `❌ ${validCheck.reason}`)}</span>
+          <span class="hero-strength-label">${locked ? '🔒 Đã chốt bài' : (validCheck.ok ? '✓ Bài hợp lệ — Sẵn sàng chốt' : `⚠️ Cảnh báo: ${validCheck.reason}`)}</span>
           <span class="hero-hint-sub">${locked ? 'Đang chờ người chơi khác chốt bài...' : 'Kéo/trượt hoặc chạm 2 lá để đổi • Hết 45s sẽ tự chốt'}</span>
         </div>`;
 
@@ -2285,7 +2268,7 @@
       ctrlEl.innerHTML = `
         <button class="btn btn-ghost" id="btnMbUndo" ${!hasUndo ? 'disabled' : ''}>↩ Hoàn Tác</button>
         <button class="btn btn-ghost" id="btnMbSwap">⇅ 2↔3</button>
-        <button class="btn btn-primary" id="btnMbLock" ${!validCheck.ok ? 'disabled' : ''}>✓ Chốt Bài</button>`;
+        <button class="btn btn-primary" id="btnMbLock">✓ Chốt Bài</button>`;
       return;
     }
 
