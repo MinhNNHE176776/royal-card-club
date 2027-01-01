@@ -85,3 +85,46 @@ const c = (r, s) => R.makeCard(r, s);
   assert(T.canBeat(dt4, tuQuy), '4 đôi thông chặt Tứ quý');
   console.log('✓ Tiến Lên Miền Nam rules verified');
 }
+
+// --- 5. TIẾN LÊN MIỀN BẮC TESTS ---
+{
+  const { TienLenBacRules: B } = R;
+  // Single: exact suit required, except 2 beats any single
+  assert(!B.canBeat(B.identifyCombo([c(5,'H')]), B.identifyCombo([c(4,'S')])), 'TLMB: 5♥ cannot beat 4♠ (different suit)');
+  assert(B.canBeat(B.identifyCombo([c(5,'S')]), B.identifyCombo([c(4,'S')])), 'TLMB: 5♠ beats 4♠ (same suit)');
+  assert(B.canBeat(B.identifyCombo([c(2,'S')]), B.identifyCombo([c(14,'H')])), 'TLMB: 2♠ beats A♥');
+  // Pair: must be same color
+  assert.strictEqual(B.identifyCombo([c(5,'H'), c(5,'S')]), null, 'TLMB: 5♥5♠ mixed color is invalid pair');
+  const pair5R = B.identifyCombo([c(5,'H'), c(5,'D')]);
+  const pair6B = B.identifyCombo([c(6,'S'), c(6,'C')]);
+  const pair6R = B.identifyCombo([c(6,'H'), c(6,'D')]);
+  assert(!B.canBeat(pair6B, pair5R), 'TLMB: Đôi 6 Đen cannot beat Đôi 5 Đỏ');
+  assert(B.canBeat(pair6R, pair5R), 'TLMB: Đôi 6 Đỏ beats Đôi 5 Đỏ');
+  // Straight: must be same suit (đồng chất)
+  assert.strictEqual(B.identifyCombo([c(3,'S'), c(4,'H'), c(5,'S')]), null, 'TLMB: mixed-suit straight invalid');
+  const stS = B.identifyCombo([c(3,'S'), c(4,'S'), c(5,'S')]);
+  const stH = B.identifyCombo([c(4,'H'), c(5,'H'), c(6,'H')]);
+  const stS2 = B.identifyCombo([c(4,'S'), c(5,'S'), c(6,'S')]);
+  assert(!B.canBeat(stH, stS), 'TLMB: Sảnh Cơ cannot beat Sảnh Bích');
+  assert(B.canBeat(stS2, stS), 'TLMB: Sảnh Bích 4-5-6 beats Sảnh Bích 3-4-5');
+  console.log('✓ Tiến Lên Miền Bắc rules verified');
+}
+
+// --- 6. SÂM LỐC TESTS ---
+{
+  const { SamLocRules: S } = R;
+  // No suit comparison: 4♥ cannot beat 4♠; 5♠ beats 4♥
+  assert(!S.canBeat(S.identifyCombo([c(4,'H')]), S.identifyCombo([c(4,'S')])), 'Sâm: 4♥ cannot beat 4♠ (no suit rank)');
+  assert(S.canBeat(S.identifyCombo([c(5,'S')]), S.identifyCombo([c(4,'H')])), 'Sâm: 5♠ beats 4♥');
+  // Straight A-2-3 valid, K-A-2 invalid
+  const sA23 = S.identifyCombo([c(14,'S'), c(2,'H'), c(3,'D')]);
+  const s234 = S.identifyCombo([c(2,'S'), c(3,'H'), c(4,'D')]);
+  const sKA2 = S.identifyCombo([c(13,'S'), c(14,'H'), c(2,'D')]);
+  assert(sA23 && sA23.type === 'STRAIGHT', 'Sâm: A-2-3 is valid straight');
+  assert(S.canBeat(s234, sA23), 'Sâm: 2-3-4 beats A-2-3');
+  assert.strictEqual(sKA2, null, 'Sâm: K-A-2 is NOT valid straight');
+  // Tứ quý beats 2
+  const tq = S.identifyCombo([c(7,'S'), c(7,'C'), c(7,'D'), c(7,'H')]);
+  assert(S.canBeat(tq, S.identifyCombo([c(2,'H')])), 'Sâm: Tứ quý chặt 2');
+  console.log('✓ Sâm Lốc rules verified');
+}
