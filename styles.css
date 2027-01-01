@@ -398,6 +398,13 @@ html, body {
 .seat-4p-2 { top: -30px; left: 50%; transform: translateX(-50%); }
 .seat-4p-3 { top: 50%; right: -30px; transform: translateY(-50%); }
 
+/* 5-Seat Symmetric Coordinates (Sâm Lốc) */
+.seat-5p-0 { bottom: -26px; left: 50%; transform: translateX(-50%); z-index: 26; }
+.seat-5p-1 { bottom: 24%; left: -26px; }
+.seat-5p-2 { top: -22px; left: 26%; transform: translateX(-50%); }
+.seat-5p-3 { top: -22px; right: 26%; transform: translateX(50%); }
+.seat-5p-4 { bottom: 24%; right: -26px; }
+
 .seat-pod.empty-seat {
   opacity: 0.55;
 }
