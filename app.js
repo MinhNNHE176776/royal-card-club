@@ -425,7 +425,13 @@
     // Client-local UI selections (not overwritten on guest state sync)
     localSelectedTl: new Set(),
     localSelectedMb: null,
-    localRaiseAmount: 4000
+    localRaiseAmount: 4000,
+    mbUndoStack: [],
+    mbSuggestPreview: null,
+    mbSubmitting: false,
+    leaveAfterHand: false,
+    lastMbResult: null,
+    mbTimerInterval: null
   };
 
   function mySeatId() {
@@ -468,8 +474,16 @@
     });
   }
 
+  function stopMbTimer() {
+    if (state.mbTimerInterval) {
+      clearInterval(state.mbTimerInterval);
+      state.mbTimerInterval = null;
+    }
+  }
+
   function clearTimers() {
     while (state.timers.length) clearTimeout(state.timers.pop());
+    stopMbTimer();
     state.animBusy = false;
   }
 
@@ -509,9 +523,10 @@
           };
         } else if (rd.game === 'maubinh') {
           const step = rd.revealStep || 0;
-          const r1 = isSelf || isShowdown || step >= 1;
+          // GDD F-07: Compare from Chi Cuối (step 1) -> Chi Giữa (step 2) -> Chi Đầu (step 3)
+          const r3 = isSelf || isShowdown || step >= 1;
           const r2 = isSelf || isShowdown || step >= 2;
-          const r3 = isSelf || isShowdown || step >= 3;
+          const r1 = isSelf || isShowdown || step >= 3;
           safePlayers[sid] = {
             seatId: p.seatId,
             ready: p.ready,
@@ -540,6 +555,8 @@
         game: rd.game,
         phase: rd.phase,
         revealStep: rd.revealStep || 0,
+        arrangeEndsAt: rd.arrangeEndsAt || null,
+        mbResult: rd.mbResult || null,
         order: rd.order,
         players: safePlayers,
         pot: rd.pot,
@@ -599,6 +616,9 @@
     if (newHand) {
       state.localSelectedTl.clear();
       state.localSelectedMb = null;
+      state.mbUndoStack = [];
+      state.mbSuggestPreview = null;
+      state.mbSubmitting = false;
     } else if (state.round && isClimbingGame(state.round.game)) {
       const myP = state.round.players && state.round.players[mySeatId()];
       if (myP && myP.cards) {
@@ -606,6 +626,25 @@
         state.localSelectedTl.forEach(id => { if (!valid.has(id)) state.localSelectedTl.delete(id); });
       }
     }
+
+    if (state.round && state.round.game === 'maubinh') {
+      const myP = state.round.players && state.round.players[mySeatId()];
+      if (myP && myP.ready) state.mbSubmitting = false;
+      if (state.round.phase === 'arranging' && state.round.arrangeEndsAt) {
+        MauBinhEngine.ensureClientTimer();
+      } else {
+        stopMbTimer();
+      }
+      if (state.round.mbResult) state.lastMbResult = state.round.mbResult;
+      if (state.round.phase === 'showdown' && prevRound && prevRound.phase !== 'showdown' && state.leaveAfterHand) {
+        state.leaveAfterHand = false;
+        showToast('🚪 Đã hoàn tất ván — Đang rời bàn về Sảnh...');
+        setTimeout(() => showLobby(), 2800);
+      }
+    } else {
+      stopMbTimer();
+    }
+
     renderAll(false);
 
     // Trigger visual FX for Guest
@@ -628,7 +667,8 @@
       }
       if (state.round.game === 'maubinh' && state.round.phase === 'comparing' && state.round.revealStep !== prevRound.revealStep && state.round.revealStep >= 1 && state.round.revealStep <= 3) {
         SFX.card();
-        const idx = state.round.revealStep - 1;
+        // Step 1 = Chi Cuối (index 2), Step 2 = Chi Giữa (index 1), Step 3 = Chi Đầu (index 0)
+        const idx = 3 - state.round.revealStep;
         (state.round.order || []).forEach(sid => {
           const sc = state.round.players?.[sid]?.chiScores?.[idx] || 0;
           if (sc !== 0) FX.floatAmount(sid, sc * state.baseBet);
@@ -944,9 +984,54 @@
   };
 
   // =========================================================================
-  // GAME 3: MẬU BINH ENGINE
+  // GAME 3: MẬU BINH ENGINE (GDD F-02 → F-10 / QA-01 → QA-11)
   // =========================================================================
   const MauBinhEngine = {
+    ARRANGE_SECONDS: 45,
+
+    getRemainingSec() {
+      const rd = state.round;
+      if (!rd || rd.game !== 'maubinh' || rd.phase !== 'arranging' || !rd.arrangeEndsAt) return 0;
+      return Math.max(0, Math.ceil((rd.arrangeEndsAt - Date.now()) / 1000));
+    },
+
+    ensureClientTimer() {
+      stopMbTimer();
+      state.mbTimerInterval = setInterval(() => {
+        const rd = state.round;
+        if (!rd || rd.game !== 'maubinh' || rd.phase !== 'arranging' || !rd.arrangeEndsAt) {
+          stopMbTimer();
+          return;
+        }
+        const sec = this.getRemainingSec();
+        const el = document.getElementById('mbTimerPill');
+        if (el) {
+          el.textContent = sec <= 10 ? `🔥 ${sec}s (Sắp hết giờ!)` : `⏱ ${sec}s`;
+          el.classList.toggle('urgent', sec <= 10);
+        }
+        if (sec <= 0 && !isGuest()) {
+          stopMbTimer();
+          this.handleTimeout();
+        }
+      }, 250);
+    },
+
+    _snapshot(p) {
+      return {
+        chi1: p.chi1.map(c => c.id),
+        chi2: p.chi2.map(c => c.id),
+        chi3: p.chi3.map(c => c.id)
+      };
+    },
+
+    _pushLocalUndo() {
+      const rd = state.round, sid = mySeatId();
+      const p = rd && rd.players && rd.players[sid];
+      if (!p || !p.chi1) return;
+      state.mbUndoStack.push(this._snapshot(p));
+      if (state.mbUndoStack.length > 20) state.mbUndoStack.shift();
+    },
+
     startHand() {
       if (isGuest()) return;
       clearTimers();
@@ -960,14 +1045,27 @@
         players[seat.id] = {
           seatId: seat.id, all: hand13, chi1: arranged.chi1, chi2: arranged.chi2, chi3: arranged.chi3,
           ready: seat.isBot, netChi: 0,
-          tag: seat.isBot ? 'Đã xếp xong' : 'Đang xếp bài...', tagClass: seat.isBot ? 'tag-call' : 'tag-raise'
+          tag: seat.isBot ? 'Đã chốt ✓' : 'Đang xếp bài...', tagClass: seat.isBot ? 'tag-call' : 'tag-raise'
         };
       });
       state.localSelectedMb = null;
+      state.mbUndoStack = [];
+      state.mbSuggestPreview = null;
+      state.mbSubmitting = false;
+      state.leaveAfterHand = false;
+
       state.round = {
-        game: 'maubinh', phase: 'arranging', order: activeList.map(s => s.id), players, winners: [],
-        banner: `Mậu Binh Ván #${state.handNumber} • Xếp 3 Chi (Chi Cuối ≥ Chi Giữa ≥ Chi Đầu) • ${fmtChips(state.baseBet)}/Chi`
+        game: 'maubinh',
+        phase: 'arranging',
+        revealStep: 0,
+        arrangeEndsAt: Date.now() + this.ARRANGE_SECONDS * 1000,
+        mbResult: null,
+        order: activeList.map(s => s.id),
+        players,
+        winners: [],
+        banner: `Mậu Binh Ván #${state.handNumber} • Xếp 3 Chi trong 45s • ${fmtChips(state.baseBet)}/Chi`
       };
+      this.ensureClientTimer();
       renderAll();
       if (prevOrder) FX.collectCards(prevOrder);
       setTimeout(() => FX.dealCards(state.round.order, 4), prevOrder ? 180 : 30);
@@ -976,7 +1074,8 @@
     clickCard(chiKey, idx) {
       const rd = state.round;
       const sid = mySeatId();
-      if (!rd || rd.phase !== 'arranging' || !rd.players[sid]) return;
+      const p = rd && rd.players && rd.players[sid];
+      if (!rd || rd.phase !== 'arranging' || !p || p.ready || state.mbSubmitting) return;
       if (!state.localSelectedMb) {
         state.localSelectedMb = { chi: chiKey, idx };
         SFX.card();
@@ -993,9 +1092,15 @@
     },
 
     swapCards(seatId, from, to) {
-      if (isGuest()) { Net.sendToHost({ type: 'MB_SWAP', from, to }); return; }
-      const rd = state.round; if (!rd || rd.phase !== 'arranging' || !rd.players[seatId]) return;
+      const rd = state.round;
+      if (!rd || rd.phase !== 'arranging' || !rd.players[seatId]) return;
       const p = rd.players[seatId];
+      if (p.ready || (seatId === mySeatId() && state.mbSubmitting)) return;
+      if (seatId === mySeatId()) {
+        this._pushLocalUndo();
+        state.mbSuggestPreview = null;
+      }
+      if (isGuest()) { Net.sendToHost({ type: 'MB_SWAP', from, to }); return; }
       if (!p[from.chi] || !p[to.chi] || !p[from.chi][from.idx] || !p[to.chi][to.idx]) return;
       const tmp = p[from.chi][from.idx];
       p[from.chi][from.idx] = p[to.chi][to.idx];
@@ -1005,51 +1110,193 @@
       SFX.card(); renderAll();
     },
 
-    autoSort(seatId) {
+    applyLayoutByIds(seatId, layout) {
+      if (isGuest()) { Net.sendToHost({ type: 'MB_SET_LAYOUT', layout }); return; }
+      const rd = state.round;
+      if (!rd || rd.phase !== 'arranging' || !rd.players[seatId]) return;
+      const p = rd.players[seatId];
+      if (p.ready || !layout) return;
+      const byId = new Map(p.all.map(c => [c.id, c]));
+      const c1 = (layout.chi1 || []).map(id => byId.get(id)).filter(Boolean);
+      const c2 = (layout.chi2 || []).map(id => byId.get(id)).filter(Boolean);
+      const c3 = (layout.chi3 || []).map(id => byId.get(id)).filter(Boolean);
+      const uniq = new Set([...c1, ...c2, ...c3].map(c => c.id));
+      if (c1.length === 3 && c2.length === 5 && c3.length === 5 && uniq.size === 13) {
+        p.chi1 = c1; p.chi2 = c2; p.chi3 = c3;
+        p.tag = 'Đang xếp bài...'; p.tagClass = 'tag-raise';
+        SFX.card(); renderAll();
+      }
+    },
+
+    undoLocal() {
+      const rd = state.round, sid = mySeatId();
+      const p = rd && rd.players && rd.players[sid];
+      if (!rd || rd.phase !== 'arranging' || !p || p.ready || state.mbSubmitting) return;
+      if (!state.mbUndoStack.length) { showToast('Không còn bước trước để hoàn tác.'); return; }
+      const prev = state.mbUndoStack.pop();
+      state.localSelectedMb = null;
+      state.mbSuggestPreview = null;
+      this.applyLayoutByIds(sid, prev);
+      showToast('↩ Đã hoàn tác 1 bước');
+    },
+
+    openSuggestPreview() {
+      const rd = state.round, sid = mySeatId();
+      const p = rd && rd.players && rd.players[sid];
+      if (!rd || rd.phase !== 'arranging' || !p || p.ready || state.mbSubmitting) return;
+      const arr = R.MauBinhRules.autoArrange(p.all);
+      const val = R.MauBinhRules.validateArrangement(arr.chi1, arr.chi2, arr.chi3);
+      state.mbSuggestPreview = {
+        chi1: arr.chi1, chi2: arr.chi2, chi3: arr.chi3,
+        e1: val.e1, e2: val.e2, e3: val.e3
+      };
+      SFX.card();
+      renderHeroTray();
+    },
+
+    dismissSuggestPreview() {
+      state.mbSuggestPreview = null;
+      renderHeroTray();
+    },
+
+    applySuggestion(seatId) {
+      const rd = state.round;
+      const p = rd && rd.players && rd.players[seatId];
+      if (!rd || rd.phase !== 'arranging' || !p || p.ready) return;
+      if (seatId === mySeatId()) {
+        if (state.mbSubmitting) return;
+        this._pushLocalUndo();
+        state.mbSuggestPreview = null;
+        state.localSelectedMb = null;
+      }
       if (isGuest()) { Net.sendToHost({ type: 'MB_AUTO' }); return; }
-      const rd = state.round; if (!rd || rd.phase !== 'arranging' || !rd.players[seatId]) return;
-      const p = rd.players[seatId], arr = R.MauBinhRules.autoArrange(p.all);
+      const arr = R.MauBinhRules.autoArrange(p.all);
       p.chi1 = arr.chi1; p.chi2 = arr.chi2; p.chi3 = arr.chi3;
-      if (seatId === 0) { state.localSelectedMb = null; showToast('Đã tự động xếp bài mạnh nhất!'); }
+      if (seatId === 0) showToast('✓ Đã áp dụng gợi ý xếp bài hợp lệ!');
       SFX.card(); renderAll();
+    },
+
+    autoSort(seatId) {
+      this.applySuggestion(seatId);
     },
 
     swapMidBot(seatId) {
+      const rd = state.round;
+      const p = rd && rd.players && rd.players[seatId];
+      if (!rd || rd.phase !== 'arranging' || !p || p.ready) return;
+      if (seatId === mySeatId()) {
+        if (state.mbSubmitting) return;
+        this._pushLocalUndo();
+        state.mbSuggestPreview = null;
+        state.localSelectedMb = null;
+      }
       if (isGuest()) { Net.sendToHost({ type: 'MB_SWAP_23' }); return; }
-      const rd = state.round; if (!rd || rd.phase !== 'arranging' || !rd.players[seatId]) return;
-      const p = rd.players[seatId], tmp = p.chi2; p.chi2 = p.chi3; p.chi3 = tmp;
-      if (seatId === 0) state.localSelectedMb = null;
+      const tmp = p.chi2; p.chi2 = p.chi3; p.chi3 = tmp;
       SFX.card(); renderAll();
     },
 
-    markReady(seatId) {
-      if (isGuest()) { Net.sendToHost({ type: 'MB_READY' }); showToast('Đã khóa bài — chờ Host so chi!'); return; }
-      const rd = state.round; if (!rd || rd.phase !== 'arranging' || !rd.players[seatId]) return;
-      rd.players[seatId].ready = true;
-      rd.players[seatId].tag = 'Đã binh xong ✓';
-      rd.players[seatId].tagClass = 'tag-call';
-      // If all players ready, automatically score!
+    isArrangementValid(p) {
+      if (!p || !p.chi1 || !p.chi2 || !p.chi3) return { ok: false, reason: 'Thiếu lá bài' };
+      if (p.chi1.length !== 3 || p.chi2.length !== 5 || p.chi3.length !== 5) return { ok: false, reason: 'Chưa đủ 13 lá (3-5-5)' };
+      const val = R.MauBinhRules.validateArrangement(p.chi1, p.chi2, p.chi3);
+      const sp = R.MauBinhRules.checkSpecial(p.all, p.chi1, p.chi2, p.chi3);
+      if (val.isLung && !sp) return { ok: false, reason: 'Binh lủng — Chi cuối phải ≥ Chi giữa ≥ Chi đầu' };
+      return { ok: true, reason: '' };
+    },
+
+    lockHand(seatId) {
+      const rd = state.round;
+      const p = rd && rd.players && rd.players[seatId];
+      if (!rd || rd.phase !== 'arranging' || !p || p.ready) return;
+      if (seatId === mySeatId() && state.mbSubmitting) return;
+
+      const check = this.isArrangementValid(p);
+      if (!check.ok) {
+        if (seatId === mySeatId()) {
+          showToast(`❌ Không thể chốt: ${check.reason}`);
+          SFX.error();
+        }
+        return;
+      }
+
+      if (isGuest()) {
+        state.mbSubmitting = true;
+        state.mbSuggestPreview = null;
+        state.localSelectedMb = null;
+        renderAll(false);
+        Net.sendToHost({ type: 'MB_READY' });
+        showToast('⏳ Đang gửi chốt bài...');
+        return;
+      }
+
+      p.ready = true;
+      p.tag = 'Đã chốt ✓';
+      p.tagClass = 'tag-call';
+      state.mbSuggestPreview = null;
+      state.localSelectedMb = null;
+      SFX.chip();
+
       if (rd.order.every(id => rd.players[id].ready)) {
+        stopMbTimer();
         this.finishAndScore();
       } else {
         renderAll();
       }
     },
 
+    markReady(seatId) {
+      this.lockHand(seatId);
+    },
+
+    handleTimeout() {
+      if (isGuest()) return;
+      const rd = state.round;
+      if (!rd || rd.phase !== 'arranging') return;
+      const autoNotes = [];
+      rd.order.forEach(id => {
+        const p = rd.players[id];
+        if (p.ready) return;
+        const check = this.isArrangementValid(p);
+        if (check.ok) {
+          p.ready = true;
+          p.tag = 'Tự chốt (hết giờ)';
+          p.tagClass = 'tag-call';
+          autoNotes.push(`${state.seats[id].name}: giữ bản hợp lệ`);
+        } else {
+          const arr = R.MauBinhRules.autoArrange(p.all);
+          p.chi1 = arr.chi1; p.chi2 = arr.chi2; p.chi3 = arr.chi3;
+          p.ready = true;
+          p.tag = 'Tự xếp (hết giờ)';
+          p.tagClass = 'tag-info';
+          autoNotes.push(`${state.seats[id].name}: tự xếp hợp lệ`);
+        }
+      });
+      if (autoNotes.length) {
+        const msg = `⏰ Hết giờ xếp bài! ${autoNotes.join(' • ')}`;
+        showToast(msg);
+        Net.broadcastToast(msg);
+      }
+      this.finishAndScore();
+    },
+
     finishAndScore() {
       if (isGuest()) return;
       const rd = state.round; if (!rd || rd.phase !== 'arranging') return;
+      stopMbTimer();
       rd.phase = 'comparing';
       rd.revealStep = 0;
       state.localSelectedMb = null;
+      state.mbSuggestPreview = null;
+      state.mbSubmitting = false;
 
-      // Precompute pairwise per-chi scores and total net chi
+      // Precompute pairwise per-chi scores and full F-08 breakdown
       const netChiMap = {};
       const perChiMap = {};
-      const lines = [];
+      const pairBreakdown = {};
       rd.order.forEach(id => {
         netChiMap[id] = 0;
-        perChiMap[id] = [0, 0, 0];
+        perChiMap[id] = [0, 0, 0]; // [chi1, chi2, chi3]
+        pairBreakdown[id] = [];
       });
 
       for (let i = 0; i < rd.order.length; i++) {
@@ -1062,10 +1309,24 @@
             perChiMap[idA][c] += (res.chiResults[c] || 0);
             perChiMap[idB][c] -= (res.chiResults[c] || 0);
           }
-          if (idA === 0 || idB === 0) {
-            const oppId = idA === 0 ? idB : idA, myDelta = idA === 0 ? res.total : -res.total;
-            lines.push(`vs ${state.seats[oppId].name}: ${myDelta >= 0 ? '+' : ''}${myDelta} chi ${res.note ? `(${res.note})` : ''}`);
-          }
+          pairBreakdown[idA].push({
+            oppId: idB,
+            oppName: state.seats[idB].name,
+            chi3: res.chiResults[2] || 0,
+            chi2: res.chiResults[1] || 0,
+            chi1: res.chiResults[0] || 0,
+            total: res.total,
+            note: res.note || ''
+          });
+          pairBreakdown[idB].push({
+            oppId: idA,
+            oppName: state.seats[idA].name,
+            chi3: -(res.chiResults[2] || 0),
+            chi2: -(res.chiResults[1] || 0),
+            chi1: -(res.chiResults[0] || 0),
+            total: -res.total,
+            note: res.note || ''
+          });
         }
       }
 
@@ -1073,51 +1334,71 @@
         rd.players[id].chiScores = perChiMap[id];
       });
 
-      const runStep = (stepNum, title) => {
+      // GDD F-07: Compare in order Chi Cuối (step 1, idx 2) -> Chi Giữa (step 2, idx 1) -> Chi Đầu (step 3, idx 0)
+      const runStep = (stepNum, chiIdx, title) => {
         if (!state.round || state.round !== rd) return;
         rd.revealStep = stepNum;
         rd.banner = title;
         rd.order.forEach(id => {
           const p = rd.players[id];
           const v = R.MauBinhRules.validateArrangement(p.chi1, p.chi2, p.chi3);
-          const ev = stepNum === 1 ? v.e1 : stepNum === 2 ? v.e2 : v.e3;
-          const sc = p.chiScores[stepNum - 1];
+          const ev = chiIdx === 2 ? v.e3 : chiIdx === 1 ? v.e2 : v.e1;
+          const sc = p.chiScores[chiIdx];
           p.tag = v.isLung ? 'BINH LỦNG' : `${ev.label} (${sc >= 0 ? '+' : ''}${sc} chi)`;
           p.tagClass = sc > 0 ? 'tag-win' : sc < 0 ? 'tag-fold' : 'tag-info';
         });
         SFX.card();
         renderAll();
         rd.order.forEach(id => {
-          const sc = rd.players[id].chiScores[stepNum - 1];
+          const sc = rd.players[id].chiScores[chiIdx];
           if (sc !== 0) FX.floatAmount(id, sc * state.baseBet);
         });
       };
 
-      // Step 1: Chi Đầu (3 lá)
-      runStep(1, '🃏 SO CHI ĐẦU (3 lá)...');
+      // Step 1: Chi Cuối (5 lá)
+      runStep(1, 2, '🃏 SO CHI CUỐI (5 lá)...');
 
       // Step 2: Chi Giữa (5 lá)
-      schedule(() => runStep(2, '🃏 SO CHI GIỮA (5 lá)...'), 1900);
+      schedule(() => runStep(2, 1, '🃏 SO CHI GIỮA (5 lá)...'), 1900);
 
-      // Step 3: Chi Cuối (5 lá)
-      schedule(() => runStep(3, '🃏 SO CHI CUỐI (5 lá)...'), 3800);
+      // Step 3: Chi Đầu (3 lá)
+      schedule(() => runStep(3, 0, '🃏 SO CHI ĐẦU (3 lá)...'), 3800);
 
-      // Step 4: Final Settlement (all 3 Chi open!)
+      // Step 4: Final Settlement (F-08 Kết quả)
       schedule(() => {
         if (!state.round || state.round !== rd) return;
         rd.phase = 'showdown';
         rd.revealStep = 4;
         let maxChi = -Infinity;
         const deltas = {};
+        const playerSummaries = {};
         rd.order.forEach(id => {
           const netChi = netChiMap[id], deltaChips = netChi * state.baseBet;
           deltas[id] = deltaChips;
           state.seats[id].chips = Math.max(0, state.seats[id].chips + deltaChips);
           if (netChi > maxChi) maxChi = netChi;
+          rd.players[id].netChi = netChi;
           rd.players[id].tag = `Tổng: ${netChi >= 0 ? '+' : ''}${netChi} chi (${deltaChips >= 0 ? '+' : ''}${fmtChips(deltaChips)})`;
           rd.players[id].tagClass = netChi > 0 ? 'tag-win' : netChi < 0 ? 'tag-fold' : 'tag-info';
+          playerSummaries[id] = {
+            seatId: id,
+            name: state.seats[id].name,
+            netChi,
+            deltaChips,
+            chiScores: perChiMap[id],
+            pairs: pairBreakdown[id]
+          };
         });
         rd.winners = rd.order.filter(id => netChiMap[id] === maxChi && maxChi > 0);
+        rd.mbResult = {
+          handNumber: state.handNumber,
+          baseBet: state.baseBet,
+          players: playerSummaries
+        };
+        state.lastMbResult = rd.mbResult;
+
+        const hostPairs = pairBreakdown[0] || [];
+        const lines = hostPairs.map(pr => `vs ${pr.oppName}: ${pr.total >= 0 ? '+' : ''}${pr.total} chi${pr.note ? ` (${pr.note})` : ''}`);
         rd.banner = lines.length ? `🏆 KẾT QUẢ: ${lines.join(' • ')}` : '🏆 Đã so 3 Chi hoàn tất!';
         resetHumanReady();
         SFX.win(); savePersisted(); renderAll();
@@ -1125,7 +1406,73 @@
           if (d > 0) FX.awardWin(Number(sid), d);
           else if (d < 0) FX.floatAmount(Number(sid), d);
         });
+
+        // F-09: Leave after hand if queued
+        if (state.leaveAfterHand) {
+          state.leaveAfterHand = false;
+          showToast('🚪 Đã hoàn tất ván — Đang rời bàn về Sảnh...');
+          schedule(() => showLobby(), 2800);
+        }
       }, 5700);
+    },
+
+    openResultModal(resObj = null) {
+      const res = resObj || state.lastMbResult;
+      if (!res) { showToast('Chưa có kết quả ván Mậu Binh nào.'); return; }
+      const me = mySeatId();
+      const mySum = res.players[me] || Object.values(res.players)[0];
+      const titleEl = document.getElementById('mbResultModalTitle');
+      const bodyEl = document.getElementById('mbResultModalBody');
+      if (titleEl) titleEl.textContent = `📊 KẾT QUẢ MẬU BINH — VÁN #${res.handNumber}`;
+
+      const fmtChi = (n) => `${n > 0 ? '+' : ''}${n}`;
+      const clsChi = (n) => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+
+      const allRows = Object.values(res.players).map(ps => `
+        <div class="mb-pair-row">
+          <strong>${ps.name}${ps.seatId === me ? ' (Bạn)' : ''}</strong>
+          <div class="mb-pair-chis">
+            <span class="mb-pair-pill ${clsChi(ps.netChi)}">${fmtChi(ps.netChi)} chi</span>
+            <span class="mb-pair-pill ${clsChi(ps.deltaChips)} tabular">${ps.deltaChips >= 0 ? '+' : ''}${fmtChips(ps.deltaChips)}</span>
+          </div>
+        </div>
+      `).join('');
+
+      const myPairsHTML = mySum && mySum.pairs.length
+        ? mySum.pairs.map(pr => `
+          <div class="mb-pair-row">
+            <div>
+              <strong>vs ${pr.oppName}</strong>
+              ${pr.note ? `<div style="font-size:11px;color:var(--gold);margin-top:2px;">✨ ${pr.note}</div>` : ''}
+            </div>
+            <div class="mb-pair-chis">
+              <span class="mb-pair-pill ${clsChi(pr.chi3)}">Cuối ${fmtChi(pr.chi3)}</span>
+              <span class="mb-pair-pill ${clsChi(pr.chi2)}">Giữa ${fmtChi(pr.chi2)}</span>
+              <span class="mb-pair-pill ${clsChi(pr.chi1)}">Đầu ${fmtChi(pr.chi1)}</span>
+              <span class="mb-pair-pill ${clsChi(pr.total)}">= ${fmtChi(pr.total)} chi</span>
+            </div>
+          </div>
+        `).join('')
+        : '<div style="font-size:12px;color:var(--text-secondary);">Bạn không tham gia ván này.</div>';
+
+      bodyEl.innerHTML = `
+        ${mySum ? `
+          <div class="mb-res-summary">
+            <div>
+              <div style="font-size:11px;color:var(--text-secondary);">TỔNG RÒNG CỦA BẠN (${fmtChips(res.baseBet)}/Chi)</div>
+              <div style="font-size:18px;font-weight:900;color:${mySum.netChi >= 0 ? '#7af5be' : '#ff99a2'};">
+                ${fmtChi(mySum.netChi)} chi (${mySum.deltaChips >= 0 ? '+' : ''}${fmtChips(mySum.deltaChips)})
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>
+          </div>
+        ` : ''}
+        <div style="font-size:11.5px;font-weight:800;color:var(--gold);margin:8px 0 6px;">SO CHI THEO TỪNG ĐỐI THỦ (CUỐI → GIỮA → ĐẦU)</div>
+        <div class="mb-pair-list">${myPairsHTML}</div>
+        <div style="font-size:11.5px;font-weight:800;color:var(--gold);margin:14px 0 6px;">BẢNG TỔNG KẾT CẢ BÀN</div>
+        <div class="mb-pair-list">${allRows}</div>
+      `;
+      document.getElementById('mbResultModal').classList.add('open');
     }
   };
 
@@ -1595,22 +1942,22 @@
             if (!seat || !p) return '';
             const scores = p.chiScores || [0, 0, 0];
             const isWin = (rd.winners || []).includes(sid);
-            const mkRow = (rowNum, cardsArr) => {
-              const revealed = step >= rowNum;
-              const isActive = rd.phase === 'comparing' && step === rowNum;
-              const sc = scores[rowNum - 1] || 0;
+            // GDD F-07: revealStep 1 = Chi Cuối (idx 2), 2 = Chi Giữa (idx 1), 3 = Chi Đầu (idx 0)
+            const mkRow = (revealAtStep, chiIdx, cardsArr) => {
+              const revealed = step >= revealAtStep;
+              const isActive = rd.phase === 'comparing' && step === revealAtStep;
+              const sc = scores[chiIdx] || 0;
               const deltaHTML = revealed
                 ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc}</span>`
                 : '';
               const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { mini: true, faceDown: !revealed || !c })).join('');
               return `<div class="mb-seat-row ${isActive ? 'mb-row-active mb-row-flip' : ''}">${cardsRow}${deltaHTML}</div>`;
             };
-            // Evaluate currently comparing chi label if revealed
             let rankNote = p.tag || '';
             if (rd.phase === 'comparing' && step >= 1 && step <= 3) {
-              const arr = step === 1 ? p.chi1 : step === 2 ? p.chi2 : p.chi3;
+              const arr = step === 1 ? p.chi3 : step === 2 ? p.chi2 : p.chi1;
               if (arr && arr.every(Boolean)) {
-                const ev = step === 1 ? R.MauBinhRules.evaluateThree(arr) : R.MauBinhRules.evaluateFive(arr);
+                const ev = step === 3 ? R.MauBinhRules.evaluateThree(arr) : R.MauBinhRules.evaluateFive(arr);
                 rankNote = ev.label;
               }
             }
@@ -1620,13 +1967,17 @@
                   <span>${seat.name}</span>
                   <span style="color:var(--gold);" class="tabular">${fmtChips(seat.chips)}</span>
                 </div>
-                ${mkRow(1, p.chi1)}
-                ${mkRow(2, p.chi2)}
-                ${mkRow(3, p.chi3)}
+                ${mkRow(3, 0, p.chi1)}
+                ${mkRow(2, 1, p.chi2)}
+                ${mkRow(1, 2, p.chi3)}
                 <div class="mb-opp-rank">${rankNote}</div>
               </div>`;
           }).join('')}
         </div>`;
+    } else if (state.game === 'maubinh' && rd.phase === 'arranging' && !rd.players[mySeatId()]) {
+      // F-02 / QA-02: Joined mid-hand
+      potEl.style.display = 'none';
+      centerCards.innerHTML = `<div class="mb-locked-banner">⏳ Bạn sẽ vào từ ván sau (bàn đang xếp bài)</div>`;
     } else {
       potEl.style.display = 'none';
       centerCards.innerHTML = '';
@@ -1657,30 +2008,59 @@
       const step = rd.revealStep || 0;
       const scores = p.chiScores || [0, 0, 0];
       const isComparingOrDone = rd.phase === 'comparing' || rd.phase === 'showdown';
+      const isLocked = !!p.ready || state.mbSubmitting || isComparingOrDone;
+      const secLeft = MauBinhEngine.getRemainingSec();
 
-      const renderChiRow = (rowNum, chiKey, title, cards, evalObj) => {
-        const isActive = rd.phase === 'comparing' && step === rowNum;
-        const showScore = isComparingOrDone && step >= rowNum;
-        const sc = scores[rowNum - 1] || 0;
+      // Inline Binh Lủng flags per Chi (F-04)
+      const c2LtC1 = !sp && val.isLung && R.MauBinhRules.compareHands(val.e2, val.e1) < 0;
+      const c3LtC2 = !sp && val.isLung && R.MauBinhRules.compareHands(val.e3, val.e2) < 0;
+
+      const renderChiRow = (revealAtStep, chiIdx, chiKey, title, maxLen, cards, evalObj, errText) => {
+        const isActive = rd.phase === 'comparing' && step === revealAtStep;
+        const showScore = isComparingOrDone && step >= revealAtStep;
+        const sc = scores[chiIdx] || 0;
         const deltaBadge = showScore
           ? ` <span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc} chi</span>`
           : '';
+        const errBadge = errText ? `<span class="mb-chi-err-tag">${errText}</span>` : '';
         return `
-        <div class="mb-chi-row ${isActive ? 'mb-row-active mb-row-flip' : ''}" style="padding:3px 6px;border-radius:8px;border:1px solid transparent;">
-          <div class="mb-chi-meta"><span class="mb-chi-title">${title}${deltaBadge}</span><span class="mb-chi-rank">${evalObj.label}</span></div>
+        <div class="mb-chi-row ${isActive ? 'mb-row-active mb-row-flip' : ''} ${errText ? 'chi-invalid' : ''} ${isLocked ? 'mb-readonly' : ''}" style="padding:3px 6px;border-radius:8px;border:1px solid transparent;">
+          <div class="mb-chi-meta">
+            <span class="mb-chi-title">${title} (${cards.length}/${maxLen})${deltaBadge}${errBadge}</span>
+            <span class="mb-chi-rank">${evalObj.label}</span>
+          </div>
           <div class="mb-chi-cards">${cards.map((c, idx) => renderCardHTML(c, {
-            extraClass: 'mb-card', selected: sel && sel.chi === chiKey && sel.idx === idx, dataAttr: `data-mb-chi="${chiKey}" data-mb-idx="${idx}"`
+            extraClass: 'mb-card', selected: !isLocked && sel && sel.chi === chiKey && sel.idx === idx, dataAttr: `data-mb-chi="${chiKey}" data-mb-idx="${idx}"`
           })).join('')}</div>
         </div>`;
       };
 
+      const suggestBarHTML = (!isLocked && state.mbSuggestPreview) ? `
+        <div class="mb-suggest-bar">
+          <span>💡 <strong>Gợi ý:</strong> Đầu <b>${state.mbSuggestPreview.e1.label}</b> • Giữa <b>${state.mbSuggestPreview.e2.label}</b> • Cuối <b>${state.mbSuggestPreview.e3.label}</b></span>
+          <div class="mb-suggest-actions">
+            <button class="btn btn-primary btn-sm" id="btnMbApplySuggest">✓ Áp Dụng</button>
+            <button class="btn btn-ghost btn-sm" id="btnMbDismissSuggest">✕ Bỏ Qua</button>
+          </div>
+        </div>` : '';
+
+      const statusStripHTML = `
+        <div class="mb-status-strip">
+          ${rd.phase === 'arranging' ? `<span class="mb-timer-pill ${secLeft <= 10 ? 'urgent' : ''}" id="mbTimerPill">${secLeft <= 10 ? `🔥 ${secLeft}s (Sắp hết giờ!)` : `⏱ ${secLeft}s`}</span>` : '<span></span>'}
+          ${state.leaveAfterHand ? `<span class="mb-leave-after-pill">🚪 Sẽ rời sau ván này <button class="mb-leave-cancel" id="btnCancelLeaveAfter">Hủy</button></span>` : ''}
+        </div>`;
+
       tray.innerHTML = `
         <div class="mb-board">
+          ${statusStripHTML}
+          ${rd.phase === 'arranging' && p.ready ? `<div class="mb-locked-banner">🔒 Đã chốt bài (chỉ xem) — Đang chờ người chơi khác...</div>` : ''}
+          ${rd.phase === 'arranging' && !p.ready && state.mbSubmitting ? `<div class="mb-locked-banner">⏳ Đang gửi chốt bài lên chủ bàn...</div>` : ''}
           ${sp ? `<div class="seat-status-tag tag-win" style="text-align:center;">✨ MẬU BINH ĂN TRẮNG: ${sp.label} (+${sp.chiBonus} chi/người)</div>` : ''}
-          ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu (kéo hoặc bấm 2 lá để đổi)</div>` : ''}
-          ${renderChiRow(1, 'chi1', 'Chi Đầu (3 lá)', p.chi1, val.e1)}
-          ${renderChiRow(2, 'chi2', 'Chi Giữa (5 lá)', p.chi2, val.e2)}
-          ${renderChiRow(3, 'chi3', 'Chi Cuối (5 lá)', p.chi3, val.e3)}
+          ${val.isLung && !sp ? `<div class="mb-lung-warn">⚠️ BINH LỦNG! Chi Cuối phải ≥ Chi Giữa ≥ Chi Đầu (không thể chốt cho đến khi hợp lệ)</div>` : ''}
+          ${suggestBarHTML}
+          ${renderChiRow(3, 0, 'chi1', 'Chi Đầu', 3, p.chi1, val.e1, c2LtC1 ? 'Lớn hơn Chi Giữa' : '')}
+          ${renderChiRow(2, 1, 'chi2', 'Chi Giữa', 5, p.chi2, val.e2, c2LtC1 ? 'Nhỏ hơn Chi Đầu' : (c3LtC2 ? 'Lớn hơn Chi Cuối' : ''))}
+          ${renderChiRow(1, 2, 'chi3', 'Chi Cuối', 5, p.chi3, val.e3, c3LtC2 ? 'Nhỏ hơn Chi Giữa' : '')}
         </div>`;
       return;
     }
@@ -1710,10 +2090,13 @@
       const readyBtnHTML = myReady
         ? `<button class="btn btn-ghost" id="btnToggleReady">✕ Hủy Sẵn Sàng</button>`
         : `<button class="btn btn-call" id="btnToggleReady">✓ Sẵn Sàng</button>`;
+      const mbDetailBtnHTML = (state.game === 'maubinh' && state.lastMbResult)
+        ? `<button class="btn btn-ghost" id="btnMbShowResult">📊 Chi Tiết Ván</button>`
+        : '';
 
       ctrlEl.innerHTML = isGuest()
-        ? `${readyBtnHTML}<span class="hero-hint-sub">${canStart ? 'Chờ Chủ phòng bắt đầu...' : ''}</span>`
-        : `<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Bot</button>
+        ? `${mbDetailBtnHTML}${readyBtnHTML}<span class="hero-hint-sub">${canStart ? 'Chờ Chủ phòng bắt đầu...' : ''}</span>`
+        : `${mbDetailBtnHTML}<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Bot</button>
            <button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button>
            ${readyBtnHTML}
            <button class="btn btn-primary" id="btnNewHand" ${!canStart ? 'disabled' : ''}>▶ Bắt Đầu Ván Mới</button>`;
@@ -1788,30 +2171,44 @@
     if (state.game === 'maubinh') {
       const heroP = rd.players[me];
       if (rd.phase === 'comparing') {
-        const stepLabel = rd.revealStep === 1 ? 'Đang so Chi Đầu (3 lá)...' : rd.revealStep === 2 ? 'Đang so Chi Giữa (5 lá)...' : 'Đang so Chi Cuối (5 lá)...';
+        const stepLabel = rd.revealStep === 1 ? 'Đang so Chi Cuối (5 lá)...' : rd.revealStep === 2 ? 'Đang so Chi Giữa (5 lá)...' : 'Đang so Chi Đầu (3 lá)...';
         leftEl.innerHTML = `
           <div class="hero-hand-summary">
             <span class="hero-strength-label">🃏 ${stepLabel}</span>
-            <span class="hero-hint-sub">Tất cả người chơi lần lượt mở từng Chi</span>
+            <span class="hero-hint-sub">Lật từng Chi theo thứ tự Cuối → Giữa → Đầu</span>
           </div>`;
         ctrlEl.innerHTML = `<span class="hero-hint-sub">⏳ Đang so bài...</span>`;
         return;
       }
-      leftEl.innerHTML = `
-        <div class="hero-hand-summary">
-          <span class="hero-strength-label">Xếp bài Mậu Binh (13 lá)</span>
-          <span class="hero-hint-sub">${heroP ? 'Kéo/trượt từng lá bài (hoặc bấm 2 lá) để đảo giữa các Chi' : 'Bạn đang xem ván này (tối đa 4 người/bộ bài)'}</span>
-        </div>`;
       if (!heroP) {
-        ctrlEl.innerHTML = isGuest() ? `<span class="hero-hint-sub">Đang xem bàn...</span>` : `<button class="btn btn-primary" id="btnMbForceScore">✓ So Chi Ngay</button>`;
+        leftEl.innerHTML = `
+          <div class="hero-hand-summary">
+            <span class="hero-strength-label">⏳ Bạn sẽ vào từ ván sau</span>
+            <span class="hero-hint-sub">Bàn đang xếp bài — chờ ván hiện tại kết thúc</span>
+          </div>`;
+        ctrlEl.innerHTML = `<span class="hero-hint-sub">Đang xem bàn...</span>`;
         return;
       }
+
+      const validCheck = MauBinhEngine.isArrangementValid(heroP);
+      const locked = !!heroP.ready || state.mbSubmitting;
+      leftEl.innerHTML = `
+        <div class="hero-hand-summary">
+          <span class="hero-strength-label">${locked ? '🔒 Đã chốt bài' : (validCheck.ok ? '✓ Bài hợp lệ — Sẵn sàng chốt' : `❌ ${validCheck.reason}`)}</span>
+          <span class="hero-hint-sub">${locked ? 'Đang chờ người chơi khác chốt bài...' : 'Kéo/trượt hoặc chạm 2 lá để đổi • Hết 45s sẽ tự chốt'}</span>
+        </div>`;
+
+      if (locked) {
+        ctrlEl.innerHTML = `<span class="hero-hint-sub">${state.mbSubmitting ? '⏳ Đang gửi chốt...' : '✓ Đã chốt — Chờ đối thủ...'}</span>`;
+        return;
+      }
+
+      const hasUndo = state.mbUndoStack.length > 0;
       ctrlEl.innerHTML = `
-        <button class="btn btn-ghost" id="btnMbAuto">⚡ Xếp Tự Động</button>
-        <button class="btn btn-ghost" id="btnMbSwap">⇅ Đổi Chi 2↔3</button>
-        ${isGuest()
-          ? `<button class="btn btn-primary" id="btnMbReady">${heroP.ready ? '✓ Đã Khóa Bài' : '✓ Binh Xong'}</button>`
-          : `<button class="btn btn-primary" id="btnMbForceScore">✓ Binh Xong & So Chi</button>`}`;
+        <button class="btn btn-ghost" id="btnMbUndo" ${!hasUndo ? 'disabled' : ''}>↩ Hoàn Tác</button>
+        <button class="btn btn-ghost" id="btnMbSuggest">💡 Gợi Ý</button>
+        <button class="btn btn-ghost" id="btnMbSwap">⇅ 2↔3</button>
+        <button class="btn btn-primary" id="btnMbLock" ${!validCheck.ok ? 'disabled' : ''}>✓ Chốt Bài</button>`;
       return;
     }
 
@@ -1850,6 +2247,8 @@
     if (hostBtn) hostBtn.style.display = isGuest() ? 'none' : 'inline-flex';
     const addBotBtn = document.getElementById('btnAddBot');
     if (addBotBtn) addBotBtn.style.display = isGuest() ? 'none' : 'inline-flex';
+    const lastResBtn = document.getElementById('btnLastMbResult');
+    if (lastResBtn) lastResBtn.style.display = (state.game === 'maubinh' && state.lastMbResult) ? 'inline-flex' : 'none';
   }
 
   function renderAll(shouldBroadcast = true) {
@@ -2208,6 +2607,19 @@
         if (state.round && state.round.players && state.round.players[seatId]) {
           if (state.game === 'lieng' && state.round.turnIdx === seatId) LiengEngine.act(seatId, 'fold');
           else if (isClimbingGame(state.game) && state.round.turnIdx === seatId) TienLenEngine.passTurn(seatId);
+          else if (state.game === 'maubinh' && state.round.phase === 'arranging' && !state.round.players[seatId].ready) {
+            const p = state.round.players[seatId];
+            if (!MauBinhEngine.isArrangementValid(p).ok) {
+              const arr = R.MauBinhRules.autoArrange(p.all);
+              p.chi1 = arr.chi1; p.chi2 = arr.chi2; p.chi3 = arr.chi3;
+            }
+            p.ready = true;
+            p.tag = 'Tự chốt (rời bàn)';
+            if (state.round.order.every(id => state.round.players[id].ready)) {
+              MauBinhEngine.finishAndScore();
+              return;
+            }
+          }
         }
         renderAll();
       },
@@ -2217,9 +2629,10 @@
         else if (msg.type === 'LIENG_ACT') LiengEngine.act(seatId, msg.action, msg.amount);
         else if (msg.type === 'BACAY_BET') BaCayEngine.setBet(seatId, msg.mult);
         else if (msg.type === 'MB_SWAP') MauBinhEngine.swapCards(seatId, msg.from, msg.to);
+        else if (msg.type === 'MB_SET_LAYOUT') MauBinhEngine.applyLayoutByIds(seatId, msg.layout);
         else if (msg.type === 'MB_AUTO') MauBinhEngine.autoSort(seatId);
         else if (msg.type === 'MB_SWAP_23') MauBinhEngine.swapMidBot(seatId);
-        else if (msg.type === 'MB_READY') MauBinhEngine.markReady(seatId);
+        else if (msg.type === 'MB_READY') MauBinhEngine.lockHand(seatId);
         else if (msg.type === 'TL_PLAY') TienLenEngine.handleRemotePlay(seatId, msg.cardIds);
         else if (msg.type === 'TL_PASS') TienLenEngine.passTurn(seatId);
         else if (msg.type === 'SAM_BAO') TienLenEngine.declareBaoSam(seatId);
@@ -2330,7 +2743,17 @@
     });
 
     // Table HUD Buttons
-    document.getElementById('btnLeaveToLobby').addEventListener('click', () => showLobby());
+    document.getElementById('btnLeaveToLobby').addEventListener('click', () => {
+      const me = mySeatId();
+      if (state.game === 'maubinh' && state.round && state.round.phase !== 'showdown' && state.round.players && state.round.players[me]) {
+        state.leaveAfterHand = !state.leaveAfterHand;
+        showToast(state.leaveAfterHand ? '🚪 Bạn sẽ rời bàn sau khi ván này kết thúc.' : '✓ Đã hủy yêu cầu rời sau ván.');
+        renderHeroTray();
+        return;
+      }
+      showLobby();
+    });
+    document.getElementById('btnLastMbResult')?.addEventListener('click', () => MauBinhEngine.openResultModal());
     document.getElementById('btnCopyRoomLink').addEventListener('click', () => {
       const url = Net.getInviteUrl();
       navigator.clipboard?.writeText(url)
@@ -2384,6 +2807,8 @@
     heroTray.addEventListener('pointerdown', (e) => {
       const cardEl = e.target.closest('[data-mb-chi]');
       if (!cardEl || state.game !== 'maubinh' || !state.round || state.round.phase !== 'arranging') return;
+      const myP = state.round.players && state.round.players[mySeatId()];
+      if (!myP || myP.ready || state.mbSubmitting) return;
       mbDrag = {
         pointerId: e.pointerId,
         from: { chi: cardEl.dataset.mbChi, idx: Number(cardEl.dataset.mbIdx) },
@@ -2449,6 +2874,14 @@
     window.addEventListener('pointercancel', () => cleanupMbDrag());
 
     heroTray.addEventListener('click', (e) => {
+      if (e.target.closest('#btnMbApplySuggest')) { MauBinhEngine.applySuggestion(mySeatId()); return; }
+      if (e.target.closest('#btnMbDismissSuggest')) { MauBinhEngine.dismissSuggestPreview(); return; }
+      if (e.target.closest('#btnCancelLeaveAfter')) {
+        state.leaveAfterHand = false;
+        showToast('✓ Đã hủy yêu cầu rời sau ván.');
+        renderHeroTray();
+        return;
+      }
       const tl = e.target.closest('[data-tl-card]');
       if (tl) { TienLenEngine.toggleSelectCard(tl.dataset.tlCard); return; }
       if (mbSuppressClick) return;
@@ -2463,6 +2896,7 @@
       else if (t.id === 'btnToggleReady') toggleReady(me);
       else if (t.id === 'btnAddBotDock') addOneBot();
       else if (t.id === 'btnOpenHostDock') openHostModal(null);
+      else if (t.id === 'btnMbShowResult') MauBinhEngine.openResultModal();
       else if (t.id === 'btnLiengFold') LiengEngine.act(me, 'fold');
       else if (t.id === 'btnLiengCall') {
         const toCall = Math.max(0, state.round.currentBet - state.round.players[me].bet);
@@ -2485,9 +2919,11 @@
       } else if (t.dataset.bcMult) BaCayEngine.setBet(me, Number(t.dataset.bcMult));
       else if (t.id === 'btnBaCayDeal') BaCayEngine.dealCards();
       else if (t.id === 'btnBaCayReveal') BaCayEngine.showdown();
+      else if (t.id === 'btnMbUndo') MauBinhEngine.undoLocal();
+      else if (t.id === 'btnMbSuggest') MauBinhEngine.openSuggestPreview();
       else if (t.id === 'btnMbAuto') MauBinhEngine.autoSort(me);
       else if (t.id === 'btnMbSwap') MauBinhEngine.swapMidBot(me);
-      else if (t.id === 'btnMbReady') MauBinhEngine.markReady(me);
+      else if (t.id === 'btnMbLock' || t.id === 'btnMbReady') MauBinhEngine.lockHand(me);
       else if (t.id === 'btnMbForceScore') MauBinhEngine.finishAndScore();
       else if (t.id === 'btnBaoSam') TienLenEngine.declareBaoSam(me);
       else if (t.id === 'btnTlHint') TienLenEngine.hintLocal();
