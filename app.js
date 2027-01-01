@@ -432,8 +432,39 @@
     mbSubmitting: false,
     leaveAfterHand: false,
     lastMbResult: null,
-    mbTimerInterval: null
+    mbTimerInterval: null,
+    mbMobileOppId: null,
+    tlSortByGroup: false,
+    gameLog: []
   };
+
+  function pushLog(text) {
+    if (!text) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    state.gameLog.unshift({ time: `${hh}:${mm}:${ss}`, text: String(text) });
+    if (state.gameLog.length > 50) state.gameLog.pop();
+  }
+
+  function openGameLogModal() {
+    const body = document.getElementById('gameLogModalBody');
+    if (!body) return;
+    const mbBtn = (state.game === 'maubinh' && state.lastMbResult)
+      ? `<div style="margin-bottom:10px;display:flex;justify-content:flex-end;"><button class="btn btn-primary btn-sm" id="btnLogOpenMbResult">📊 Mở bảng điểm Mậu Binh vừa rồi</button></div>`
+      : '';
+    const rows = state.gameLog.length
+      ? state.gameLog.map(item => `
+          <div class="gamelog-row">
+            <span>${item.text}</span>
+            <span class="gamelog-time">${item.time}</span>
+          </div>
+        `).join('')
+      : `<div style="font-size:12.5px;color:var(--text-secondary);text-align:center;padding:18px 0;">Chưa có sự kiện nào trong bàn này.</div>`;
+    body.innerHTML = `${mbBtn}<div class="gamelog-list">${rows}</div>`;
+    document.getElementById('gameLogModal').classList.add('open');
+  }
 
   function mySeatId() {
     return (Net && Net.mode === 'guest') ? Net.mySeatId : 0;
@@ -1401,6 +1432,7 @@
         const hostPairs = pairBreakdown[0] || [];
         const lines = hostPairs.map(pr => `vs ${pr.oppName}: ${pr.total >= 0 ? '+' : ''}${pr.total} chi${pr.note ? ` (${pr.note})` : ''}`);
         rd.banner = lines.length ? `🏆 KẾT QUẢ: ${lines.join(' • ')}` : '🏆 Đã so 3 Chi hoàn tất!';
+        pushLog(`Mậu Binh Ván #${state.handNumber}: ${rd.banner}`);
         resetHumanReady();
         SFX.win(); savePersisted(); renderAll();
         Object.entries(deltas).forEach(([sid, d]) => {
@@ -1426,15 +1458,15 @@
       const bodyEl = document.getElementById('mbResultModalBody');
       if (titleEl) titleEl.textContent = `📊 KẾT QUẢ MẬU BINH — VÁN #${res.handNumber}`;
 
-      const fmtChi = (n) => `${n > 0 ? '+' : ''}${n}`;
+      const fmtChi = (n) => (n === 0 ? 'Hòa (0)' : `${n > 0 ? '+' : ''}${n}`);
       const clsChi = (n) => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
 
       const allRows = Object.values(res.players).map(ps => `
         <div class="mb-pair-row">
           <strong>${ps.name}${ps.seatId === me ? ' (Bạn)' : ''}</strong>
           <div class="mb-pair-chis">
-            <span class="mb-pair-pill ${clsChi(ps.netChi)}">${fmtChi(ps.netChi)} chi</span>
-            <span class="mb-pair-pill ${clsChi(ps.deltaChips)} tabular">${ps.deltaChips >= 0 ? '+' : ''}${fmtChips(ps.deltaChips)}</span>
+            <span class="mb-pair-pill ${clsChi(ps.netChi)}">${ps.netChi === 0 ? 'Hòa (0 chi)' : `${ps.netChi > 0 ? '+' : ''}${ps.netChi} chi × ${fmtChips(res.baseBet)}`}</span>
+            <span class="mb-pair-pill ${clsChi(ps.deltaChips)} tabular">= ${ps.deltaChips >= 0 ? '+' : ''}${fmtChips(ps.deltaChips)}</span>
           </div>
         </div>
       `).join('');
@@ -1450,7 +1482,7 @@
               <span class="mb-pair-pill ${clsChi(pr.chi1)}">Đầu ${fmtChi(pr.chi1)}</span>
               <span class="mb-pair-pill ${clsChi(pr.chi2)}">Giữa ${fmtChi(pr.chi2)}</span>
               <span class="mb-pair-pill ${clsChi(pr.chi3)}">Cuối ${fmtChi(pr.chi3)}</span>
-              <span class="mb-pair-pill ${clsChi(pr.total)}">= ${fmtChi(pr.total)} chi</span>
+              <span class="mb-pair-pill ${clsChi(pr.total)}">= ${pr.total === 0 ? 'Hòa' : `${pr.total > 0 ? '+' : ''}${pr.total} chi`}</span>
             </div>
           </div>
         `).join('')
@@ -1461,8 +1493,8 @@
           <div class="mb-res-summary">
             <div>
               <div style="font-size:11px;color:var(--text-secondary);">TỔNG RÒNG CỦA BẠN (${fmtChips(res.baseBet)}/Chi)</div>
-              <div style="font-size:18px;font-weight:900;color:${mySum.netChi >= 0 ? '#7af5be' : '#ff99a2'};">
-                ${fmtChi(mySum.netChi)} chi (${mySum.deltaChips >= 0 ? '+' : ''}${fmtChips(mySum.deltaChips)})
+              <div style="font-size:17px;font-weight:900;color:${mySum.netChi > 0 ? '#7af5be' : mySum.netChi < 0 ? '#ff99a2' : '#cbd5e1'};">
+                ${mySum.netChi === 0 ? 'Hòa (0 chi = 0)' : `${mySum.netChi > 0 ? '+' : ''}${mySum.netChi} chi × ${fmtChips(res.baseBet)} = ${mySum.deltaChips >= 0 ? '+' : ''}${fmtChips(mySum.deltaChips)}`}
               </div>
             </div>
             <button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>
@@ -1862,7 +1894,13 @@
         }
       }
       else if (isSpectating) tagHTML = `<div class="seat-status-tag">ĐANG XEM (Tối đa ${maxCap}P)</div>`;
-      else if (p && p.tag) tagHTML = `<div class="seat-status-tag ${p.tagClass || ''}">${p.tag}</div>`;
+      else if (p && p.tag) {
+        const isSamOne = state.game === 'samloc' && rd.phase === 'playing' && ((p.cardCount !== undefined ? p.cardCount : (p.cards ? p.cards.length : 0)) === 1);
+        const isChuongBadge = state.game === 'bacay' && p.isChuong ? `<div class="seat-status-tag tag-raise">👑 CẦM CHƯƠNG</div>` : '';
+        tagHTML = isSamOne
+          ? `<div class="seat-status-tag tag-onecard">⚠️ CÒN 1 LÁ</div>`
+          : `${isChuongBadge}<div class="seat-status-tag ${p.tagClass || ''}">${p.tag}</div>`;
+      }
 
       const onlineDot = seat.isRemote ? `<span class="online-dot" title="Người chơi Online"></span>` : '';
       // Place cards BELOW plate for Hero and Top-row seats so they NEVER clip off the top edge!
@@ -1934,15 +1972,29 @@
       potEl.style.display = 'none';
       const me = mySeatId();
       const step = rd.revealStep || 4;
-      // Show ALL players (2-4P) side-by-side using full screen width, with Hero first!
+      // Show ALL players (2-4P) side-by-side on desktop; on mobile (<=768px) show Hero + selected opponent tab (MBV12)
       const orderedIds = (rd.order || []).slice().sort((a, b) => (a === me ? -1 : b === me ? 1 : a - b));
+      const oppIds = orderedIds.filter(id => id !== me);
+      if (oppIds.length && !oppIds.includes(state.mbMobileOppId)) {
+        state.mbMobileOppId = oppIds[0];
+      }
+      const oppTabsHTML = oppIds.length > 1 ? `
+        <div class="mb-opp-tabs" role="tablist" aria-label="Chọn đối thủ so bài">
+          ${oppIds.map(oid => `
+            <button class="mb-opp-tab ${state.mbMobileOppId === oid ? 'active' : ''}" data-mb-opp-tab="${oid}" role="tab">
+              vs ${state.seats[oid]?.name || `Ghế ${oid + 1}`}
+            </button>`).join('')}
+        </div>` : '';
+
       centerCards.innerHTML = `
+        ${oppTabsHTML}
         <div class="mb-full-grid">
           ${orderedIds.map(sid => {
             const seat = state.seats[sid];
             const p = rd.players[sid];
             if (!seat || !p) return '';
             const isHero = sid === me;
+            const mobileHidden = !isHero && oppIds.length > 1 && state.mbMobileOppId !== sid;
             const scores = p.chiScores || [0, 0, 0];
             const isWin = (rd.winners || []).includes(sid);
 
@@ -1956,7 +2008,7 @@
                 rankTxt = (isThree ? R.MauBinhRules.evaluateThree(cardsArr) : R.MauBinhRules.evaluateFive(cardsArr)).label;
               }
               const deltaHTML = showScore
-                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc >= 0 ? '+' : ''}${sc} chi</span>`
+                ? `<span class="mb-chi-delta ${sc > 0 ? 'pos' : sc < 0 ? 'neg' : ''}">${sc === 0 ? 'Hòa' : `${sc > 0 ? '+' : ''}${sc} chi`}</span>`
                 : '';
               const cardsRow = (cardsArr || []).map(c => renderCardHTML(c, { faceDown: !revealed || !c })).join('');
               return `
@@ -1974,7 +2026,7 @@
               : '';
 
             return `
-              <div class="mb-player-box ${isHero ? 'is-hero' : ''} ${isWin ? 'is-winner' : ''}" data-mb-panel-seat="${sid}">
+              <div class="mb-player-box ${isHero ? 'is-hero' : ''} ${isWin ? 'is-winner' : ''} ${mobileHidden ? 'mb-mobile-hidden' : ''}" data-mb-panel-seat="${sid}">
                 <div class="mb-pbox-head">
                   <div class="mb-pbox-user">
                     <span class="mb-pbox-avatar" style="background:${seat.color}">${seat.avatar}</span>
@@ -2010,7 +2062,12 @@
     if (!rd || !rd.players[me]) { tray.innerHTML = ''; return; }
 
     if (isClimbingGame(state.game) && rd.phase === 'playing') {
-      const cards = (rd.players[me].cards || []).filter(Boolean);
+      let cards = (rd.players[me].cards || []).filter(Boolean).slice();
+      if (state.tlSortByGroup) {
+        const counts = {};
+        cards.forEach(c => { counts[c.rank] = (counts[c.rank] || 0) + 1; });
+        cards.sort((a, b) => (counts[b.rank] - counts[a.rank]) || (a.rank - b.rank));
+      }
       tray.innerHTML = `<div class="hero-cards-fan">${cards.map(c => renderCardHTML(c, {
         hero: true, playable: true, selected: state.localSelectedTl.has(c.id), extraClass: 'tl-card', dataAttr: `data-tl-card="${c.id}"`
       })).join('')}</div>`;
@@ -2133,7 +2190,7 @@
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
           <span class="hero-strength-label">${ev ? `Bài của bạn: ${ev.label}` : 'Đang theo dõi bàn'}</span>
-          <span class="hero-hint-sub">${isHeroTurn ? 'Đến lượt hành động của bạn!' : `Đang chờ ${state.seats[rd.turnIdx]?.name || '...'}`}</span>
+          <span class="hero-hint-sub">Đã góp: <strong>${fmtChips(heroP ? heroP.bet : 0)}</strong> • Cần theo: <strong>${fmtChips(toCall)}</strong> • Hũ: <strong>${fmtChips(rd.pot)}</strong> • ${isHeroTurn ? 'Đến lượt bạn!' : `Chờ ${state.seats[rd.turnIdx]?.name || '...'}`}</span>
         </div>`;
 
       if (!isHeroTurn) { ctrlEl.innerHTML = `<span class="hero-hint-sub">Đang chờ đối thủ quyết định...</span>`; return; }
@@ -2238,16 +2295,44 @@
       const previewCombo = chosen.length ? rules.identifyCombo(chosen) : null;
       const showBaoSam = state.game === 'samloc' && rd.canBaoSam && rd.baoSamId === null;
 
+      // B02 / R05: Explicit inline validation reason when cards are selected
+      let inlineErr = '';
+      let canPlayNow = false;
+      if (chosen.length > 0) {
+        if (!previewCombo) {
+          inlineErr = state.game === 'tienlenbac'
+            ? '❌ TLMB: Bộ không hợp lệ (Đôi cần đồng màu, Sảnh cần đồng chất)'
+            : '❌ Bộ bài chưa hợp lệ';
+        } else if (rd.mustInclude3S && !chosen.some(c => c.rank === 3 && c.suit === 'S')) {
+          inlineErr = '❌ Ván đầu bắt buộc đánh kèm lá 3♠';
+        } else if (!rules.canBeat(previewCombo, rd.tableCombo)) {
+          inlineErr = state.game === 'tienlenbac'
+            ? '❌ TLMB: Cần chặn đúng chất (Rác/Sảnh) hoặc cùng màu (Đôi)'
+            : (state.game === 'samloc' ? '❌ Sâm Lốc: Cần giá trị lớn hơn hẳn (không so chất)' : '❌ Chưa đủ lớn để chặn bài trên bàn');
+        } else {
+          canPlayNow = isHeroTurn;
+        }
+      }
+
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
-          <span class="hero-strength-label">${previewCombo ? `Đang chọn: ${previewCombo.label}` : (isHeroTurn ? 'Đến lượt bạn đánh bài!' : `Đang chờ ${state.seats[rd.turnIdx]?.name || '...'}`)}</span>
-          <span class="hero-hint-sub">${rd.tableCombo ? `Bài trên bàn: ${rd.tableCombo.label}` : 'Vòng mới — Đánh bộ bất kỳ'}</span>
+          <span class="hero-strength-label">${inlineErr ? `<span class="inline-err-hint">${inlineErr}</span>` : (previewCombo ? `✓ Đang chọn: ${previewCombo.label}` : (isHeroTurn ? 'Đến lượt bạn đánh bài!' : `Đang chờ ${state.seats[rd.turnIdx]?.name || '...'}`))}</span>
+          <span class="hero-hint-sub">${rd.tableCombo ? `Bài cần chặn: ${rd.tableCombo.label}` : 'Vòng mới — Đánh bộ bất kỳ'}</span>
         </div>`;
+
+      if (showBaoSam) {
+        ctrlEl.innerHTML = `
+          <button class="btn btn-raise" id="btnBaoSam">⚡ Báo Sâm (Xin Làng)</button>
+          <button class="btn btn-ghost" id="btnSkipBaoSam">Bỏ Qua Báo Sâm</button>`;
+        return;
+      }
+
       ctrlEl.innerHTML = `
-        ${showBaoSam ? `<button class="btn btn-raise" id="btnBaoSam">⚡ Báo Sâm</button>` : ''}
+        <button class="btn btn-ghost" id="btnTlSort" title="Đổi kiểu sắp bài">${state.tlSortByGroup ? '⇅ Theo Chất/Số' : '⇅ Gom Đôi/Bộ'}</button>
+        <button class="btn btn-ghost" id="btnTlClear" ${chosen.length === 0 ? 'disabled' : ''}>✕ Bỏ Chọn</button>
         <button class="btn btn-ghost" id="btnTlHint" ${!isHeroTurn ? 'disabled' : ''}>💡 Gợi Ý</button>
-        <button class="btn btn-fold" id="btnTlPass" ${!isHeroTurn || !rd.tableCombo ? 'disabled' : ''}>Bỏ Lượt</button>
-        <button class="btn btn-primary" id="btnTlPlay" ${!isHeroTurn ? 'disabled' : ''}>Đánh Bài</button>`;
+        ${rd.tableCombo ? `<button class="btn btn-fold" id="btnTlPass" ${!isHeroTurn ? 'disabled' : ''}>Bỏ Lượt</button>` : ''}
+        <button class="btn btn-primary" id="btnTlPlay" ${!isHeroTurn || (chosen.length > 0 && !canPlayNow) ? 'disabled' : ''}>Đánh Bài</button>`;
     }
   }
 
@@ -2357,6 +2442,9 @@
     document.body.classList.remove('mb-full-arena');
     document.getElementById('tableShell').style.display = 'none';
     document.getElementById('lobbyScreen').style.display = 'flex';
+    document.querySelectorAll('#lobbyFilterBar .xp-filter-pill').forEach(p => {
+      p.classList.toggle('active', (p.dataset.filter || 'all') === state.lobbyFilter);
+    });
     renderLobby();
   }
 
@@ -2947,9 +3035,52 @@
       else if (t.id === 'btnMbLock' || t.id === 'btnMbReady') MauBinhEngine.lockHand(me);
       else if (t.id === 'btnMbForceScore') MauBinhEngine.finishAndScore();
       else if (t.id === 'btnBaoSam') TienLenEngine.declareBaoSam(me);
+      else if (t.id === 'btnSkipBaoSam') {
+        if (state.round && state.round.game === 'samloc') {
+          state.round.canBaoSam = false;
+          pushLog(`${state.seats[me]?.name || 'Bạn'} bỏ qua Báo Sâm`);
+          renderAll(!isGuest());
+        }
+      }
+      else if (t.id === 'btnTlSort') {
+        state.tlSortByGroup = !state.tlSortByGroup;
+        SFX.card();
+        renderAll(false);
+      }
+      else if (t.id === 'btnTlClear') {
+        state.localSelectedTl.clear();
+        SFX.card();
+        renderAll(false);
+      }
       else if (t.id === 'btnTlHint') TienLenEngine.hintLocal();
       else if (t.id === 'btnTlPass') TienLenEngine.passTurn(me);
       else if (t.id === 'btnTlPlay') TienLenEngine.playSelectedLocal();
+    });
+
+    // WPT-02 / N8-04: Game Log & Hand History
+    document.getElementById('btnGameLog')?.addEventListener('click', () => openGameLogModal());
+    document.getElementById('gameLogModalBody')?.addEventListener('click', (e) => {
+      if (e.target.closest('#btnLogOpenMbResult')) {
+        document.getElementById('gameLogModal').classList.remove('open');
+        MauBinhEngine.openResultModal();
+      }
+    });
+
+    // MBV12: Mobile Mậu Binh Opponent Switcher Tabs
+    document.getElementById('centerCardsZone')?.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-mb-opp-tab]');
+      if (!tab) return;
+      state.mbMobileOppId = Number(tab.dataset.mbOppTab);
+      SFX.card();
+      renderTableCenter();
+    });
+
+    // R10: Esc closes any open modal cleanly
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+        document.getElementById('xpReactTray')?.classList.remove('open');
+      }
     });
 
     document.getElementById('dockControls').addEventListener('input', (e) => {
