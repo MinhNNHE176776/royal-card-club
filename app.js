@@ -1215,8 +1215,9 @@
     const maxCap = (state.game === 'lieng' || state.game === 'bacay') ? 6 : 4;
     let html = '';
 
-    for (let seatId = 0; seatId < 6; seatId++) {
-      const visualSlot = (seatId - me + 6) % 6; // Local player ALWAYS at visual seat-0 (bottom center)
+    for (let seatId = 0; seatId < maxCap; seatId++) {
+      const visualSlot = (seatId - me + maxCap) % maxCap; // Local player ALWAYS at visual slot 0 (bottom center)
+      const seatPosClass = maxCap === 4 ? `seat-4p-${visualSlot}` : `seat-${visualSlot}`;
       const isHero = visualSlot === 0;
       const seat = state.seats[seatId];
       const p = rd && rd.players ? rd.players[seatId] : null;
@@ -1270,7 +1271,7 @@
       const onlineDot = seat.isRemote ? `<span class="online-dot" title="Người chơi Online"></span>` : '';
 
       html += `
-        <div class="seat-pod seat-${visualSlot} ${!seat.active ? 'empty-seat' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}">
+        <div class="seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}">
           ${!isHero && cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}
           ${betHTML}
           <div class="seat-card-plate" data-open-host="${seatId}" title="${isGuest() ? seat.name : `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}`}">
