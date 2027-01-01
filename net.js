@@ -242,6 +242,10 @@
           }
           if (msg.type === 'TOAST') {
             if (this.callbacks.onToast) this.callbacks.onToast(msg.text);
+            return;
+          }
+          if (msg.type === 'EMOJI') {
+            if (this.callbacks.onEmoji) this.callbacks.onEmoji(msg.seatId, msg.emoji);
           }
         });
 
@@ -321,6 +325,15 @@
       if (this.mode !== 'host') return;
       this.guestConns.forEach(({ conn }) => {
         if (conn.open) conn.send({ type: 'TOAST', text });
+      });
+    },
+
+    broadcastEmoji(seatId, emoji) {
+      if (this.mode !== 'host') return;
+      this.guestConns.forEach(({ conn }) => {
+        if (conn.open) {
+          try { conn.send({ type: 'EMOJI', seatId, emoji }); } catch (_) {}
+        }
       });
     },
 
