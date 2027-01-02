@@ -2630,3 +2630,239 @@ select:focus-visible {
   82% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
   100% { opacity: 0; transform: translate(-50%, -62%) scale(0.92); }
 }
+
+/* =====================================================================
+   ADMIN PLAYER LIST & CHIP CONTROL MODAL (v28)
+   ===================================================================== */
+.admin-list-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.admin-stat-box {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+.admin-stat-lbl {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.admin-stat-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--gold);
+  margin-top: 2px;
+}
+
+.admin-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border-subtle);
+}
+
+.admin-search-input {
+  flex: 1;
+  min-width: 170px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #fff;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.admin-search-input:focus {
+  border-color: var(--gold);
+}
+
+.admin-step-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.admin-step-pill {
+  border: 1px solid rgba(229, 184, 92, 0.28);
+  background: rgba(229, 184, 92, 0.08);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.admin-step-pill.active,
+.admin-step-pill:hover {
+  background: rgba(229, 184, 92, 0.26);
+  border-color: var(--gold);
+  color: #fff3d1;
+}
+
+.admin-player-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.admin-player-row {
+  display: grid;
+  grid-template-columns: 34px minmax(120px, 1fr) 110px auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-subtle);
+}
+
+.admin-player-row.in-room {
+  border-color: rgba(46, 204, 113, 0.42);
+  background: rgba(46, 204, 113, 0.07);
+}
+
+.admin-player-info {
+  min-width: 0;
+}
+
+.admin-player-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-player-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-live-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(46, 204, 113, 0.22);
+  color: #6df5a6;
+  border: 1px solid rgba(46, 204, 113, 0.45);
+}
+
+.admin-player-chips {
+  text-align: right;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.admin-player-chips.broke {
+  color: #ff7a84;
+}
+
+.admin-player-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.admin-chip-input {
+  width: 88px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  color: #fff;
+  padding: 5px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+}
+
+.admin-chip-input:focus {
+  border-color: var(--gold);
+}
+
+.admin-btn-add {
+  border: 1px solid rgba(46, 204, 113, 0.55);
+  background: rgba(46, 204, 113, 0.18);
+  color: #7bf5ad;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.admin-btn-add:hover {
+  background: rgba(46, 204, 113, 0.34);
+  color: #fff;
+}
+
+.admin-btn-sub {
+  border: 1px solid rgba(235, 77, 87, 0.55);
+  background: rgba(235, 77, 87, 0.18);
+  color: #ff99a0;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.admin-btn-sub:hover {
+  background: rgba(235, 77, 87, 0.36);
+  color: #fff;
+}
+
+.admin-empty-state {
+  text-align: center;
+  padding: 28px 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .admin-list-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .admin-player-row {
+    grid-template-columns: 32px 1fr auto;
+    row-gap: 8px;
+  }
+  .admin-player-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
