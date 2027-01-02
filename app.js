@@ -3165,6 +3165,7 @@
     if (state.game === 'lieng') LiengEngine.startHand();
     else if (state.game === 'bacay') BaCayEngine.startBetting();
     else if (state.game === 'maubinh') MauBinhEngine.startHand();
+    else if (state.game === 'catte') CatTeEngine.startHand();
     else if (isClimbingGame(state.game)) TienLenEngine.startHand();
   }
 
