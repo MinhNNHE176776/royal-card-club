@@ -11,7 +11,8 @@
   const STORAGE_KEY = 'royal_club_vn_state_v3';
 
   // =========================================================================
-  // WEB AUDIO SYNTHESIZED CASINO SFX
+  // =========================================================================
+  // WEB AUDIO SYNTHESIZED CASINO SFX PACK (CHECK / CALL / RAISE / ALL-IN / WIN / JACKPOT)
   // =========================================================================
   const SFX = {
     enabled: true,
@@ -24,30 +25,123 @@
         this.ctx.resume().catch(() => {});
       }
     },
-    tone(freq, dur, type = 'sine', gainVal = 0.08, slideTo = null) {
+    tone(freq, dur, type = 'sine', gainVal = 0.08, slideTo = null, delayMs = 0) {
       if (!this.enabled) return;
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-      g.gain.setValueAtTime(gainVal, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
+      const run = () => {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+        g.gain.setValueAtTime(gainVal, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      };
+      if (delayMs > 0) setTimeout(run, delayMs);
+      else run();
     },
-    card() { this.tone(520, 0.06, 'triangle', 0.06, 260); },
-    chip() { this.tone(1480, 0.07, 'sine', 0.06, 1120); setTimeout(() => this.tone(1860, 0.05, 'sine', 0.04), 35); },
-    fold() { this.tone(240, 0.11, 'sine', 0.05, 130); },
+    noise(dur = 0.08, gainVal = 0.05, filterFreq = 1200, delayMs = 0) {
+      if (!this.enabled) return;
+      const run = () => {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(filterFreq, now);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(gainVal, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(filt);
+        filt.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(now);
+      };
+      if (delayMs > 0) setTimeout(run, delayMs);
+      else run();
+    },
+    card() {
+      this.noise(0.045, 0.055, 2200);
+      this.tone(540, 0.05, 'triangle', 0.045, 250);
+    },
+    chip() {
+      this.tone(2150, 0.055, 'sine', 0.055, 1650);
+      this.tone(2880, 0.045, 'triangle', 0.04, 2400, 32);
+    },
+    // Poker table double wooden knock ("cộc-cộc")
+    check() {
+      this.tone(175, 0.065, 'triangle', 0.14, 78, 0);
+      this.noise(0.035, 0.06, 750, 0);
+      this.tone(195, 0.065, 'triangle', 0.13, 84, 115);
+      this.noise(0.035, 0.055, 820, 115);
+    },
+    // Crisp clay-chip double clink
+    call() {
+      this.tone(2100, 0.06, 'sine', 0.065, 1680, 0);
+      this.tone(2720, 0.05, 'triangle', 0.05, 2300, 40);
+      this.tone(1920, 0.055, 'sine', 0.05, 1520, 90);
+    },
+    // Escalating chip stack cascade + confident upward chime
+    raise() {
+      this.tone(1950, 0.055, 'sine', 0.06, 1600, 0);
+      this.tone(2350, 0.055, 'sine', 0.06, 1950, 55);
+      this.tone(2850, 0.065, 'triangle', 0.065, 2450, 110);
+      this.tone(587.33, 0.11, 'triangle', 0.065, null, 70);
+      this.tone(880.0, 0.16, 'triangle', 0.075, null, 150);
+    },
+    // Dramatic ALL-IN slam + chip tower slide + tension brass chord
+    allIn() {
+      this.tone(125, 0.28, 'sine', 0.22, 38, 0);
+      this.noise(0.18, 0.12, 650, 0);
+      [0, 42, 84, 126, 168, 210].forEach((ms, i) => {
+        this.tone(1900 + i * 190, 0.05, 'sine', 0.055, 1550 + i * 150, ms);
+      });
+      this.tone(329.63, 0.36, 'sawtooth', 0.045, null, 120);
+      this.tone(440.0, 0.36, 'triangle', 0.065, null, 150);
+      this.tone(659.25, 0.42, 'triangle', 0.08, null, 190);
+    },
+    // Card-slide whoosh
+    fold() {
+      this.noise(0.12, 0.065, 900);
+      this.tone(250, 0.11, 'sine', 0.045, 115);
+    },
+    // Bright casino victory arpeggio + coin sparkle
     win() {
-      this.tone(523.25, 0.12, 'triangle', 0.07);
-      setTimeout(() => this.tone(659.25, 0.12, 'triangle', 0.07), 90);
-      setTimeout(() => this.tone(783.99, 0.22, 'triangle', 0.08), 180);
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => this.tone(f, i === 3 ? 0.32 : 0.13, 'triangle', 0.085, null, i * 85));
+      [260, 340, 420].forEach((ms, i) => this.tone(2400 + i * 320, 0.07, 'sine', 0.04, 2100, ms));
+    },
+    // EPIC Jackpot / Big Win / Ăn Trắng / Sáp / Sảnh Rồng explosion & fanfare!
+    jackpot() {
+      // Stage 1: Explosive boom + firework crackle
+      this.tone(135, 0.35, 'sine', 0.24, 34, 0);
+      this.noise(0.28, 0.14, 1400, 0);
+      this.noise(0.22, 0.1, 2800, 120);
+      // Stage 2: Triumphant golden fanfare chord progression
+      const fanfare = [
+        [523.25, 0.14, 80], [659.25, 0.14, 170], [783.99, 0.16, 260],
+        [1046.5, 0.22, 360], [1318.5, 0.24, 480], [1567.98, 0.45, 600]
+      ];
+      fanfare.forEach(([f, d, ms]) => {
+        this.tone(f, d, 'triangle', 0.1, null, ms);
+        this.tone(f * 0.5, d, 'sawtooth', 0.035, null, ms);
+      });
+      // Stage 3: Rapid 10-coin golden waterfall
+      for (let i = 0; i < 10; i++) {
+        this.tone(2200 + (i % 4) * 380, 0.08, 'sine', 0.05, 1900 + (i % 3) * 240, 360 + i * 75);
+      }
     },
     error() { this.tone(180, 0.12, 'sawtooth', 0.05, 140); }
   };
@@ -292,6 +386,17 @@
       l.appendChild(el);
       SFX.card();
       setTimeout(() => el.remove(), 1650);
+    },
+
+    jackpotSplash(title, subtitle = '') {
+      const l = this.layer();
+      if (!l || !title) return;
+      const el = document.createElement('div');
+      el.className = 'fx-jackpot-banner';
+      el.innerHTML = `<div class="fx-jp-title">💥 ${title}</div>${subtitle ? `<div class="fx-jp-sub">${subtitle}</div>` : ''}`;
+      l.appendChild(el);
+      SFX.jackpot();
+      setTimeout(() => el.remove(), 2650);
     }
   };
 
@@ -787,6 +892,8 @@
         tableCombo: rd.tableCombo,
         tableOwnerId: rd.tableOwnerId,
         winners: rd.winners || [],
+        jackpotTitle: rd.jackpotTitle || null,
+        jackpotSub: rd.jackpotSub || null,
         banner: rd.banner
       };
     }
@@ -872,11 +979,20 @@
       setTimeout(() => FX.dealCards(state.round.order, perSeat), prevRound ? 180 : 30);
     }
     if (state.round && prevRound && state.round.game === prevRound.game) {
-      if (state.round.game === 'lieng' && state.round.pot > (prevRound.pot || 0)) {
+      if (state.round.game === 'lieng') {
         state.round.order.forEach(sid => {
-          const curB = state.round.players[sid]?.bet || 0;
-          const oldB = prevRound.players?.[sid]?.bet || 0;
-          if (curB > oldB) { FX.betChip(sid, curB - oldB); SFX.chip(); }
+          const curP = state.round.players[sid];
+          const oldP = prevRound.players?.[sid];
+          if (!curP || !oldP) return;
+          if (curP.folded && !oldP.folded) { FX.foldCard(sid); SFX.fold(); }
+          else if ((curP.bet || 0) > (oldP.bet || 0)) {
+            FX.betChip(sid, curP.bet - oldP.bet);
+            if (curP.allIn) SFX.allIn();
+            else if (curP.tag && curP.tag.startsWith('TỐ')) SFX.raise();
+            else SFX.call();
+          } else if (curP.tag === 'XEM' && oldP.tag !== 'XEM') {
+            SFX.check();
+          }
         });
       }
       if (isClimbingGame(state.round.game) && state.round.tableCombo && (!prevRound.tableCombo || prevRound.tableOwnerId !== state.round.tableOwnerId || prevRound.tableCombo.label !== state.round.tableCombo.label)) {
@@ -892,7 +1008,7 @@
           if (sc !== 0) FX.floatAmount(sid, sc * state.baseBet);
         });
       }
-      // Showdown winners payout burst
+      // Showdown winners payout burst + Jackpot splash
       if (state.round.phase === 'showdown' && prevRound.phase !== 'showdown') {
         (state.round.winners || []).forEach(wid => {
           const delta = (state.seats[wid]?.chips || 0) - (prevChips[wid] || 0);
@@ -902,7 +1018,11 @@
             FX.awardWin(wid, delta > 0 ? delta : 0);
           }
         });
-        SFX.win();
+        if (state.round.jackpotTitle) {
+          FX.jackpotSplash(state.round.jackpotTitle, state.round.jackpotSub || '');
+        } else {
+          SFX.win();
+        }
       }
     }
   }
@@ -1015,14 +1135,13 @@
       if (action === 'fold') {
         p.folded = true; p.acted = true; p.tag = 'ÚP BÀI'; p.tagClass = 'tag-fold'; SFX.fold(); FX.foldCard(seatId);
       } else if (action === 'check') {
-        p.acted = true; p.tag = 'XEM'; p.tagClass = 'tag-info'; SFX.card();
+        p.acted = true; p.tag = 'XEM'; p.tagClass = 'tag-info'; SFX.check();
       } else if (action === 'call') {
         const toCall = Math.max(0, rd.currentBet - p.bet), paid = Math.min(seat.chips, toCall);
         seat.chips -= paid; p.bet += paid; p.totalPut += paid; rd.pot += paid; p.acted = true;
-        if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; }
-        else { p.tag = toCall === 0 ? 'XEM' : `THEO ${fmtChips(paid)}`; p.tagClass = 'tag-call'; }
+        if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; SFX.allIn(); }
+        else { p.tag = toCall === 0 ? 'XEM' : `THEO ${fmtChips(paid)}`; p.tagClass = 'tag-call'; if (toCall === 0) SFX.check(); else SFX.call(); }
         if (paid > 0) FX.betChip(seatId, paid);
-        SFX.chip();
       } else if (action === 'raise') {
         const maxPossible = seat.chips + p.bet;
         let req = Math.round(amount);
@@ -1036,10 +1155,9 @@
           rd.order.forEach(id => { if (id !== seatId && !rd.players[id].folded && !rd.players[id].allIn) rd.players[id].acted = false; });
         }
         p.acted = true;
-        if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; }
-        else { p.tag = `TỐ ${fmtChips(p.bet)}`; p.tagClass = 'tag-raise'; }
+        if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; SFX.allIn(); }
+        else { p.tag = `TỐ ${fmtChips(p.bet)}`; p.tagClass = 'tag-raise'; SFX.raise(); }
         if (paid > 0) FX.betChip(seatId, paid);
-        SFX.chip();
       }
 
       rd.banner = `${seat.name}: ${p.tag} • Pot ${fmtChips(rd.pot)}`;
@@ -1091,9 +1209,17 @@
         else { rd.players[id].tag = ev.label; rd.players[id].tagClass = 'tag-info'; }
       });
       const winNames = bestIds.map(id => state.seats[id].name).join(', ');
-      rd.banner = `🏆 ${winNames} thắng ${fmtChips(rd.pot)} với ${R.LiengRules.evaluateHand(rd.players[bestIds[0]].cards).label}!`;
+      const bestEv = R.LiengRules.evaluateHand(rd.players[bestIds[0]].cards);
+      rd.banner = `🏆 ${winNames} thắng ${fmtChips(rd.pot)} với ${bestEv.label}!`;
+      const isBig = bestEv.category >= 2 || rd.pot >= state.baseBet * 12;
+      if (isBig) {
+        rd.jackpotTitle = bestEv.category === 3 ? `NỔ SÁP! ${bestEv.label}` : bestEv.category === 2 ? `LIÊNG! ${bestEv.label}` : `BIG WIN +${fmtChips(rd.pot)}!`;
+        rd.jackpotSub = `${winNames} thắng lớn!`;
+      }
       resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
+      savePersisted(); renderAll();
+      if (isBig) FX.jackpotSplash(rd.jackpotTitle, rd.jackpotSub);
+      else SFX.win();
       bestIds.forEach(id => FX.collectAllChipsToWinner(rd.order, id, share));
     },
 
@@ -1222,10 +1348,20 @@
       if (chuongNet >= 0) winners.push(rd.chuongId);
       rd.winners = winners;
       let rotateMsg = '';
-      if (nextChuongCandidate !== null) { state.chuongIdx = nextChuongCandidate; rotateMsg = ` • ${state.seats[nextChuongCandidate].name} được 10 điểm → Cầm Chương ván sau!`; }
+      if (nextChuongCandidate !== null) {
+        state.chuongIdx = nextChuongCandidate;
+        rotateMsg = ` • ${state.seats[nextChuongCandidate].name} được 10 điểm → Cầm Chương ván sau!`;
+        rd.jackpotTitle = '10 ĐIỂM (MƯỜI TỊT)!';
+        rd.jackpotSub = `${state.seats[nextChuongCandidate].name} lên Cầm Chương!`;
+      } else if (chuongEv.points === 10) {
+        rd.jackpotTitle = 'CHƯƠNG 10 ĐIỂM!';
+        rd.jackpotSub = `${chuongSeat.name} càn quét cả bàn!`;
+      }
       rd.banner = `Chương (${chuongSeat.name}): ${chuongEv.label} (${chuongNet >= 0 ? '+' : ''}${fmtChips(chuongNet)})${rotateMsg}`;
       resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
+      savePersisted(); renderAll();
+      if (rd.jackpotTitle) FX.jackpotSplash(rd.jackpotTitle, rd.jackpotSub);
+      else SFX.win();
       Object.entries(payouts).forEach(([sid, delta]) => {
         if (delta > 0) FX.awardWin(Number(sid), delta);
         else if (delta < 0) FX.floatAmount(Number(sid), delta);
@@ -1637,8 +1773,30 @@
         const lines = hostPairs.map(pr => `vs ${pr.oppName}: ${pr.total >= 0 ? '+' : ''}${pr.total} chi${pr.note ? ` (${pr.note})` : ''}`);
         rd.banner = lines.length ? `🏆 KẾT QUẢ: ${lines.join(' • ')}` : '🏆 Đã so 3 Chi hoàn tất!';
         pushLog(`Mậu Binh Ván #${state.handNumber}: ${rd.banner}`);
+
+        // Detect Mậu Binh Ăn Trắng / Sập 3 Chi / Big Win (>= 10 chi)
+        let jpTitle = null, jpSub = '';
+        for (const id of rd.order) {
+          const p = rd.players[id];
+          const sp = R.MauBinhRules.checkSpecial(p.all, p.chi1, p.chi2, p.chi3);
+          if (sp) { jpTitle = `MẬU BINH! ${sp.label}`; jpSub = `${state.seats[id].name} ăn trắng (+${sp.chiBonus} chi/nhà)`; break; }
+        }
+        if (!jpTitle) {
+          const sapHit = Object.values(pairBreakdown).flat().find(pr => pr.note && pr.note.includes('Sập'));
+          if (sapHit) { jpTitle = 'SẬP 3 CHI (x2)!'; jpSub = sapHit.note; }
+          else if (maxChi >= 10) {
+            const topW = rd.winners[0];
+            jpTitle = `BIG WIN +${maxChi} CHI!`;
+            jpSub = `${state.seats[topW]?.name || ''} (+${fmtChips(maxChi * state.baseBet)})`;
+          }
+        }
+        rd.jackpotTitle = jpTitle;
+        rd.jackpotSub = jpSub;
+
         resetHumanReady();
-        SFX.win(); savePersisted(); renderAll();
+        savePersisted(); renderAll();
+        if (jpTitle) FX.jackpotSplash(jpTitle, jpSub);
+        else SFX.win();
         Object.entries(deltas).forEach(([sid, d]) => {
           if (d > 0) FX.awardWin(Number(sid), d);
           else if (d < 0) FX.floatAmount(Number(sid), d);
@@ -1901,7 +2059,8 @@
         const victim = state.seats[rd.tableOwnerId], bonus = Math.min(victim.chips, cut.mult * state.baseBet);
         victim.chips -= bonus; state.seats[seatId].chips += bonus;
         const msg = `🔥 ${state.seats[seatId].name} ${cut.label} ${victim.name} (+${fmtChips(bonus)})`;
-        showToast(msg); Net.broadcastToast(msg); SFX.chip();
+        showToast(msg); Net.broadcastToast(msg);
+        FX.jackpotSplash(cut.label, `${state.seats[seatId].name} +${fmtChips(bonus)}`);
         FX.awardWin(seatId, bonus);
         FX.floatAmount(rd.tableOwnerId, -bonus);
       }
@@ -1945,8 +2104,11 @@
       rd.players[samId].tag = `ĐỀN SÂM -${fmtChips(totalPenalty)}`; rd.players[samId].tagClass = 'tag-fold';
       rd.players[blockerId].tag = `BẮT SÂM +${fmtChips(totalPenalty)}`; rd.players[blockerId].tagClass = 'tag-win';
       rd.banner = `🔥 ${state.seats[blockerId].name} BẮT SÂM ${state.seats[samId].name}! Đền Sâm ${fmtChips(totalPenalty)} chip!`;
+      rd.jackpotTitle = 'BẮT SÂM! ĐỀN LÀNG!';
+      rd.jackpotSub = `${state.seats[blockerId].name} +${fmtChips(totalPenalty)}`;
       resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
+      savePersisted(); renderAll();
+      FX.jackpotSplash(rd.jackpotTitle, rd.jackpotSub);
       FX.awardWin(blockerId, totalPenalty);
       FX.floatAmount(samId, -totalPenalty);
     },
@@ -2008,8 +2170,11 @@
       state.seats[winnerId].chips += totalGain;
       rd.players[winnerId].tag = `${iw.label} +${fmtChips(totalGain)}`; rd.players[winnerId].tagClass = 'tag-win';
       rd.banner = `🏆 ${state.seats[winnerId].name} ${iw.label} (+${fmtChips(totalGain)})!`;
+      rd.jackpotTitle = `ĂN TRẮNG! ${iw.label}`;
+      rd.jackpotSub = `${state.seats[winnerId].name} +${fmtChips(totalGain)}`;
       resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
+      savePersisted(); renderAll();
+      FX.jackpotSplash(rd.jackpotTitle, rd.jackpotSub);
       FX.awardWin(winnerId, totalGain);
     },
 
@@ -2289,6 +2454,8 @@
 
           const survivors = rd.order.filter(id => !rd.players[id].deadTung);
           if (survivors.length === 1) {
+            rd.jackpotTitle = 'THẮNG TÙNG!';
+            rd.jackpotSub = `${state.seats[survivors[0]].name} toàn thắng 4 vòng!`;
             this.finishWin(survivors[0], `🏆 ${state.seats[survivors[0]].name} THẮNG TÙNG (toàn bộ đối thủ Chết Tùng)!`);
             return;
           }
@@ -2369,9 +2536,12 @@
       rd.players[winnerId].tag = `✨ ${iw.label} +${fmtChips(totalWon)}`;
       rd.players[winnerId].tagClass = 'tag-win';
       rd.banner = `✨ ${state.seats[winnerId].name} ${iw.label} (+${fmtChips(totalWon)} chip)!`;
+      rd.jackpotTitle = `THẮNG TRẮNG! ${iw.label}`;
+      rd.jackpotSub = `${state.seats[winnerId].name} +${fmtChips(totalWon)}`;
       pushLog(`Cát Tê Ván #${state.handNumber}: ${rd.banner}`);
       resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
+      savePersisted(); renderAll();
+      FX.jackpotSplash(rd.jackpotTitle, rd.jackpotSub);
       FX.awardWin(winnerId, totalWon);
     },
 
@@ -2396,7 +2566,9 @@
       rd.banner = `${bannerText} (+${fmtChips(totalWon)} chip)`;
       pushLog(`Cát Tê Ván #${state.handNumber}: ${rd.banner}`);
       resetHumanReady();
-      SFX.win(); savePersisted(); renderAll();
+      savePersisted(); renderAll();
+      if (rd.jackpotTitle) FX.jackpotSplash(rd.jackpotTitle, rd.jackpotSub);
+      else SFX.win();
       FX.awardWin(winnerId, totalWon);
     },
 
