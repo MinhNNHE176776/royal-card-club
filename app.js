@@ -689,7 +689,7 @@
   };
 
   const ADMIN_NAMES = new Set(['mon1712']);
-  const LEDGER_KEY = 'royal_club_player_ledger_v1';
+  const LEDGER_KEY = 'royal_club_player_ledger_v2';
 
   function isAdmin() {
     const nm = (state.playerName || '').trim().toLowerCase();
@@ -730,7 +730,7 @@
     } catch (_) {}
   }
 
-  function recordPlayerVisit(name, chips = null, roomLabel = null, isNewVisit = false) {
+  function recordPlayerPlayed(name, chips = null, roomLabel = null, incrementHand = false) {
     const clean = String(name || '').trim().slice(0, 16);
     if (!clean || /^bot\b/i.test(clean)) return null;
     const key = normalizePlayerKey(clean);
@@ -743,7 +743,7 @@
         chips: typeof chips === 'number' ? Math.max(0, Math.round(chips)) : 200000,
         lastSeen: now,
         lastRoom: roomLabel || 'Sảnh CLB',
-        visits: 1,
+        handsPlayed: 1,
         totalAdded: 0,
         totalWithdrawn: 0,
         color: AVATAR_COLORS[colorIdx]
@@ -753,7 +753,7 @@
       if (typeof chips === 'number') existing.chips = Math.max(0, Math.round(chips));
       existing.lastSeen = now;
       if (roomLabel) existing.lastRoom = roomLabel;
-      if (isNewVisit) existing.visits = (existing.visits || 0) + 1;
+      if (incrementHand) existing.handsPlayed = (existing.handsPlayed || 0) + 1;
     }
     savePlayerLedger();
     return state.playerLedger[key];
@@ -769,6 +769,7 @@
     if (state.view !== 'room') return;
     const meta = state.roomKey ? getRoomMeta(state.roomKey) : null;
     const roomLabel = meta ? `${meta.game.name} • ${meta.room.label}` : null;
+    const rdPlayers = state.round && state.round.players ? state.round.players : null;
     let changed = false;
     for (const s of state.seats) {
       if (!s.active || s.isBot) continue;
@@ -776,9 +777,13 @@
       if (!clean || /^bot\b/i.test(clean)) continue;
       const key = normalizePlayerKey(clean);
       const ex = state.playerLedger[key];
+      const inActiveHand = !!(rdPlayers && rdPlayers[s.id]);
       if (!ex) {
-        recordPlayerVisit(clean, s.chips, roomLabel, false);
-        changed = true;
+        // Only register players once they actually participate in a game hand
+        if (inActiveHand) {
+          recordPlayerPlayed(clean, s.chips, roomLabel, false);
+          changed = true;
+        }
       } else {
         if (ex.chips !== s.chips || (roomLabel && ex.lastRoom !== roomLabel)) {
           ex.name = clean;
@@ -843,7 +848,6 @@
       }
     } catch (_) {}
     loadPlayerLedger();
-    if (state.playerName) recordPlayerVisit(state.playerName, null, null, false);
   }
 
   function savePersisted() {
@@ -3588,7 +3592,6 @@
     state.seats[0].avatar = initials(cleanName);
     state.seats[0].chips = getLedgerChips(cleanName, 200000);
     state.seats[0].ready = false;
-    recordPlayerVisit(cleanName, state.seats[0].chips, `${meta.game.name} • ${meta.room.label}`, true);
 
     try {
       const u = new URL(window.location.href);
@@ -3782,7 +3785,7 @@
         chips: liveSeat ? liveSeat.chips : (item.chips || 0),
         lastSeen: item.lastSeen || 0,
         lastRoom: item.lastRoom || 'Sảnh CLB',
-        visits: item.visits || 1,
+        handsPlayed: item.handsPlayed || 1,
         color: item.color || AVATAR_COLORS[0],
         inRoom: !!liveSeat
       };
@@ -3808,7 +3811,7 @@
     body.innerHTML = `
       <div class="admin-list-summary">
         <div class="admin-stat-box">
-          <div class="admin-stat-lbl">Đã Truy Cập</div>
+          <div class="admin-stat-lbl">Đã Từng Chơi</div>
           <div class="admin-stat-val tabular">${totalPlayers} người</div>
         </div>
         <div class="admin-stat-box">
@@ -3840,7 +3843,7 @@
                 <span>${escHtml(e.name)}</span>
                 ${e.inRoom ? `<span class="admin-live-badge">● Trong bàn</span>` : ''}
               </div>
-              <div class="admin-player-meta">${escHtml(e.lastRoom)} • ${e.visits} lượt • ${fmtLastSeen(e.lastSeen)}</div>
+              <div class="admin-player-meta">${escHtml(e.lastRoom)} • ${e.handsPlayed} ván • ${fmtLastSeen(e.lastSeen)}</div>
             </div>
             <div class="admin-player-chips tabular ${e.chips <= 0 ? 'broke' : ''}">
               ${e.chips.toLocaleString('vi-VN')}
@@ -3854,7 +3857,7 @@
         `).join('') : `
           <div class="admin-empty-state">
             ${totalPlayers === 0
-              ? 'Chưa có người chơi nào truy cập. Khi người chơi vào phòng của bạn, tên và số chip sẽ tự động lưu tại đây.'
+              ? 'Chưa có người chơi nào tham gia ván đấu. Chỉ những người đã từng chơi ít nhất 1 ván mới được lưu tại đây.'
               : 'Không tìm thấy người chơi phù hợp với từ khóa.'}
           </div>
         `}
@@ -3969,6 +3972,11 @@
       SFX.error();
       return;
     }
+    const meta = state.roomKey ? getRoomMeta(state.roomKey) : null;
+    const roomLabel = meta ? `${meta.game.name} • ${meta.room.label}` : null;
+    activeSeats.forEach(s => {
+      if (!s.isBot) recordPlayerPlayed(s.name, s.chips, roomLabel, true);
+    });
     if (state.game === 'lieng') LiengEngine.startHand();
     else if (state.game === 'bacay') BaCayEngine.startBetting();
     else if (state.game === 'maubinh') MauBinhEngine.startHand();
@@ -4014,7 +4022,6 @@
         target.name = guestName || `Khách ${target.id + 1}`;
         target.avatar = initials(target.name);
         target.chips = getLedgerChips(target.name, 200000);
-        recordPlayerVisit(target.name, target.chips, `${meta.game.name} • ${meta.room.label}`, true);
         const msg = `🟢 ${target.name} đã vào Ghế ${target.id + 1}!`;
         showToast(msg);
         Net.broadcastToast(msg);
@@ -4027,9 +4034,9 @@
       onHostGuestLeft(seatId, guestName) {
         const s = state.seats[seatId];
         if (s) {
-          if (s.name && !s.isBot) {
+          if (s.name && !s.isBot && state.playerLedger[normalizePlayerKey(s.name)]) {
             const meta = state.roomKey ? getRoomMeta(state.roomKey) : null;
-            recordPlayerVisit(s.name, s.chips, meta ? `${meta.game.name} • ${meta.room.label}` : null, false);
+            recordPlayerPlayed(s.name, s.chips, meta ? `${meta.game.name} • ${meta.room.label}` : null, false);
           }
           s.active = false;
           s.isRemote = false;
@@ -4134,7 +4141,6 @@
     });
     lobbyNameEl.addEventListener('change', (e) => {
       state.playerName = e.target.value.trim().slice(0, 16);
-      if (state.playerName) recordPlayerVisit(state.playerName, null, null, false);
       savePersisted();
       updateAdminUiVisibility();
     });
