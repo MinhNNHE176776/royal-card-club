@@ -838,7 +838,7 @@
   }
 
   function mySeatId() {
-    return (Net && Net.mode === 'guest') ? Net.mySeatId : 0;
+    return (Net && typeof Net.mySeatId === 'number') ? Net.mySeatId : 0;
   }
 
   function isGuest() {
@@ -1013,7 +1013,7 @@
         let hostExpired = false;
         expiredSeats.forEach(s => {
           if (s.chips >= state.baseBet) { s.rebuyEndsAt = null; return; }
-          if (s.id === 0) {
+          if (s.id === mySeatId()) {
             hostExpired = true;
           } else if (s.isRemote) {
             const msg = `⏰ ${s.name} hết 30s chưa bơm chip — đã rời khỏi phòng.`;
@@ -3768,7 +3768,7 @@
             <div class="avatar-circle" style="width:32px;height:32px;font-size:12px;background:${s.color};">${s.avatar}</div>
             <input type="text" class="host-input" data-seat-name="${s.id}" value="${s.name}" maxlength="16" />
             <select class="host-select" data-seat-role="${s.id}" ${s.isRemote ? 'disabled' : ''}>
-              ${s.id === 0
+              ${s.id === mySeatId()
                 ? `<option value="human" selected>Người chơi</option>`
                 : s.isRemote
                   ? `<option value="remote" selected>🟢 Online</option>`
@@ -4135,28 +4135,132 @@
         const s = state.seats[mySeatId()];
         return s && typeof s.chips === 'number' ? s.chips : null;
       },
-      onHostReady(roomKey, hostName, isOnline, isMigrating = false, carryChips = null) {
+      getHandoverSnapshot() {
+        try {
+          const leavingId = mySeatId();
+          const leavingSeat = state.seats[leavingId];
+          const leavingName = leavingSeat ? leavingSeat.name : 'Một người chơi';
+          return JSON.parse(JSON.stringify({
+            game: state.game,
+            theme: state.theme,
+            baseBet: state.baseBet,
+            dealerIdx: state.dealerIdx,
+            chuongIdx: state.chuongIdx,
+            handNumber: state.handNumber,
+            seats: state.seats,
+            round: state.round,
+            leavingId,
+            leavingName
+          }));
+        } catch (_) {
+          return null;
+        }
+      },
+      onHostReady(roomKey, hostName, isOnline, isMigrating = false, carryChips = null, handover = null, assignedSeatId = 0) {
         const meta = getRoomMeta(roomKey);
+        if (isMigrating && handover && Array.isArray(handover.seats)) {
+          clearTimers();
+          state.game = handover.game || meta.game.key;
+          state.theme = handover.theme || state.theme;
+          state.baseBet = handover.baseBet || meta.room.baseBet;
+          state.dealerIdx = handover.dealerIdx || 0;
+          state.chuongIdx = handover.chuongIdx || 0;
+          state.handNumber = handover.handNumber || 0;
+          state.seats = handover.seats;
+          state.round = handover.round || null;
+
+          // Keep our own exact seat & mark it local
+          const myS = state.seats[assignedSeatId];
+          if (myS) {
+            myS.active = true;
+            myS.isRemote = false;
+            myS.isBot = false;
+            myS.peerId = null;
+          }
+          // Handle the leaving player identically to any other player leaving
+          const lid = handover.leavingId;
+          const lName = handover.leavingName || 'Một người chơi';
+          const ls = state.seats[lid];
+          if (ls) {
+            if (ls.name && !ls.isBot && state.playerLedger[normalizePlayerKey(ls.name)]) {
+              recordPlayerPlayed(ls.name, ls.chips, `${meta.game.name} • ${meta.room.label}`, false);
+            }
+            ls.active = false; ls.isRemote = false; ls.ready = false; ls.peerId = null; ls.isBot = false;
+          }
+          cancelAutoNextForLeave();
+          showToast(`⚠️ ${lName} đã rời phòng`);
+          if (state.round && state.round.players && state.round.players[lid]) {
+            if (state.game === 'lieng' && state.round.turnIdx === lid) LiengEngine.act(lid, 'fold');
+            else if (isClimbingGame(state.game) && state.round.turnIdx === lid) TienLenEngine.passTurn(lid);
+            else if (state.game === 'catte' && state.round.phase === 'playing' && state.round.turnIdx === lid) {
+              const c0 = state.round.players[lid].cards?.[0];
+              if (c0) CatTeEngine.executePlay(lid, c0.id, !!state.round.highestCard);
+            } else if (state.game === 'maubinh' && state.round.phase === 'arranging' && !state.round.players[lid].ready) {
+              const p = state.round.players[lid];
+              if (!MauBinhEngine.isArrangementValid(p).ok) {
+                const arr = R.MauBinhRules.autoArrange(p.all);
+                p.chi1 = arr.chi1; p.chi2 = arr.chi2; p.chi3 = arr.chi3;
+              }
+              p.ready = true;
+              p.tag = 'Tự chốt (rời bàn)';
+              if (state.round.order.every(id => state.round.players[id].ready)) {
+                MauBinhEngine.finishAndScore();
+                return;
+              }
+            }
+          }
+          renderAll();
+          return;
+        }
+
+        if (isMigrating) {
+          // Fallback if previous peer closed abruptly without snapshot: keep our seat & chips untouched
+          clearTimers();
+          state.round = null;
+          cancelAutoNextForLeave();
+          state.seats = defaultSeats();
+          const myS = state.seats[assignedSeatId] || state.seats[0];
+          state.seats.forEach(s => { s.active = false; s.isRemote = false; s.isBot = false; s.ready = false; });
+          myS.active = true;
+          myS.name = hostName;
+          myS.avatar = initials(hostName);
+          myS.chips = typeof carryChips === 'number' ? carryChips : getLedgerChips(hostName, 200000);
+          myS.ready = false;
+          renderAll();
+          return;
+        }
+
         clearTimers();
         state.round = null;
-        state.someoneLeftSinceHand = isMigrating;
+        state.someoneLeftSinceHand = false;
         state.seats = defaultSeats();
         state.seats[0].name = hostName;
         state.seats[0].avatar = initials(hostName);
         state.seats[0].chips = typeof carryChips === 'number' ? carryChips : getLedgerChips(hostName, 200000);
         state.seats[0].ready = false;
-        showToast(isMigrating
-          ? `✅ Phòng vẫn đang mở! Chờ mọi người kết nối lại và bấm Sẵn Sàng.`
-          : (isOnline
-            ? `🟢 Đã vào bàn ${meta.game.name} • ${meta.room.label}!`
-            : `Đã mở ${meta.game.name} • ${meta.room.label} (Offline)`));
+        showToast(isOnline
+          ? `🟢 Đã vào bàn ${meta.game.name} • ${meta.room.label}!`
+          : `Đã mở ${meta.game.name} • ${meta.room.label} (Offline)`);
         renderAll();
       },
-      onHostAssignSeat(peerId, guestName, carryChips = null) {
+      onHostAssignSeat(peerId, guestName, carryChips = null, preferredSeatId = null) {
         const meta = getRoomMeta(state.roomKey);
         const maxCap = meta.game.max;
-        let target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.active && !s.isRemote);
-        if (!target) target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.isRemote);
+        const me = mySeatId();
+
+        // Seamless reconnect during handover: reattach player to their exact preserved seat silently
+        if (preferredSeatId !== null && preferredSeatId >= 0 && preferredSeatId < maxCap && preferredSeatId !== me) {
+          const existingSeat = state.seats[preferredSeatId];
+          if (existingSeat && existingSeat.active && !existingSeat.isBot && normalizePlayerKey(existingSeat.name) === normalizePlayerKey(guestName)) {
+            existingSeat.isRemote = true;
+            existingSeat.peerId = peerId;
+            renderAll();
+            return existingSeat.id;
+          }
+        }
+
+        let target = state.seats.find(s => s.id !== me && s.id < maxCap && !s.active && !s.isRemote);
+        if (!target) target = state.seats.find(s => s.id !== me && s.id < maxCap && !s.isRemote);
         if (!target) return null;
         target.active = true;
         target.isBot = false;
@@ -4189,7 +4293,7 @@
           s.isBot = false;
         }
         cancelAutoNextForLeave();
-        const leaveMsg = `⚠️ ${guestName} đã rời phòng — mọi người cần bấm Sẵn Sàng lại để bắt đầu ván mới!`;
+        const leaveMsg = `⚠️ ${guestName} đã rời phòng`;
         showToast(leaveMsg);
         Net.broadcastToast(leaveMsg);
         if (state.round && state.round.players && state.round.players[seatId]) {
@@ -4253,7 +4357,8 @@
           Net.broadcastEmoji(seatId, String(msg.emoji).slice(0, 4));
         }
       },
-      onGuestJoined(seatId, roomKey) {
+      onGuestJoined(seatId, roomKey, isMigrating = false) {
+        if (isMigrating) return;
         const meta = getRoomMeta(roomKey);
         showToast(`🟢 Đã vào ${meta.game.name} • ${meta.room.label} (Ghế ${seatId + 1})!`);
         SFX.win();
