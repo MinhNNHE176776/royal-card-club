@@ -39,6 +39,11 @@
       try {
         if (this.mode === 'guest' && this.hostConn && this.hostConn.open) {
           this.hostConn.send({ type: 'LEAVE' });
+        } else if (this.mode === 'host') {
+          this.guestConns.forEach(g => {
+            try { if (g.conn && g.conn.open) g.conn.send({ type: 'HOST_LEAVING' }); } catch (_) {}
+          });
+          if (this.peer) this.peer.destroy();
         }
       } catch (_) {}
     },
@@ -87,12 +92,35 @@
       }, 2500);
     },
 
-    disconnect(silent = false) {
+    _voluntaryDisconnect: false,
+    _migrateTimer: null,
+    _lastPlayerName: '',
+
+    _clearMigrateTimer() {
+      if (this._migrateTimer) {
+        clearTimeout(this._migrateTimer);
+        this._migrateTimer = null;
+      }
+    },
+
+    disconnect(silent = false, isMigration = false) {
+      this._clearMigrateTimer();
       this._stopHeartbeat();
-      this._sendLeaveBeacon();
+      if (!isMigration) this._voluntaryDisconnect = true;
+
+      if (this.mode === 'host') {
+        // Notify all guests that relay is leaving so they migrate seamlessly instead of dissolving the room
+        this.guestConns.forEach(g => {
+          try { if (g.conn && g.conn.open) g.conn.send({ type: 'HOST_LEAVING' }); } catch (_) {}
+        });
+      } else {
+        this._sendLeaveBeacon();
+      }
+
+      const oldMode = this.mode;
       const oldHostConn = this.hostConn;
       const oldPeer = this.peer;
-      this.guestConns.forEach(g => { try { g.conn.close(); } catch (_) {} });
+      const oldGuestConns = Array.from(this.guestConns.values());
       this.guestConns.clear();
       this.hostConn = null;
       this.peer = null;
@@ -101,11 +129,12 @@
       this.mySeatId = 0;
       this.statusText = 'Sảnh Chờ';
 
-      // Delay closing/destroying slightly (80ms) so LEAVE packet flushes cleanly over WebRTC!
+      const destroyDelay = oldMode === 'host' ? 40 : 80;
       setTimeout(() => {
+        oldGuestConns.forEach(g => { try { g.conn.close(); } catch (_) {} });
         try { if (oldHostConn) oldHostConn.close(); } catch (_) {}
         try { if (oldPeer) oldPeer.destroy(); } catch (_) {}
-      }, 80);
+      }, destroyDelay);
 
       if (!silent && this.callbacks.onStatusChange) this.callbacks.onStatusChange();
     },
@@ -116,27 +145,33 @@
       this.guestConns.forEach((g, pid) => { if (g.seatId === seatId) targetPeer = pid; });
       if (targetPeer) {
         const g = this.guestConns.get(targetPeer);
-        try { if (g && g.conn && g.conn.open) g.conn.send({ type: 'KICKED', reason: 'Chủ phòng đã mời bạn ra khỏi bàn.' }); } catch (_) {}
+        try { if (g && g.conn && g.conn.open) g.conn.send({ type: 'KICKED', reason: 'Bạn đã được mời ra khỏi bàn.' }); } catch (_) {}
         setTimeout(() => { try { g && g.conn && g.conn.close(); } catch (_) {} }, 60);
         this._handleGuestLeft(targetPeer);
       }
     },
 
-    enterPublicRoom(roomKey, playerName) {
+    enterPublicRoom(roomKey, playerName, opts = {}) {
       const cleanName = (playerName || 'Người chơi').trim().slice(0, 16) || 'Người chơi';
-      this.disconnect(true);
+      const isMigrating = !!opts.isMigrating;
+      const attempt = opts.attempt || 0;
+      const carryChips = typeof opts.carryChips === 'number' ? opts.carryChips : null;
+
+      this.disconnect(true, isMigrating);
+      this._voluntaryDisconnect = false;
       this.roomKey = roomKey;
+      this._lastPlayerName = cleanName;
 
       if (!this.isAvailable()) {
         this.mode = 'offline';
         this.mySeatId = 0;
         this.statusText = `Phòng ${roomKey} (Offline)`;
-        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, false);
+        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, false, isMigrating, carryChips);
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
         return;
       }
 
-      this.statusText = `Đang vào phòng...`;
+      this.statusText = isMigrating ? `Đang giữ bàn...` : `Đang vào phòng...`;
       if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
 
       const targetPeerId = PEER_PREFIX + roomKey;
@@ -148,11 +183,12 @@
       let fellBackToGuest = false;
 
       peer.on('open', () => {
+        if (this.peer !== peer) return;
         this.mode = 'host';
         this.mySeatId = 0;
-        this.statusText = `Host • ${roomKey}`;
+        this.statusText = `Online • ${roomKey}`;
         this._startHostHeartbeat();
-        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, true);
+        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, true, isMigrating, carryChips);
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
       });
 
@@ -174,11 +210,22 @@
       });
 
       peer.on('error', (err) => {
+        if (this.peer !== peer) return;
         if (err && err.type === 'unavailable-id' && !fellBackToGuest) {
           fellBackToGuest = true;
           try { peer.destroy(); } catch (_) {}
           this.peer = null;
-          this._joinAsGuest(roomKey, cleanName);
+          this._joinAsGuest(roomKey, cleanName, { isMigrating, attempt, carryChips });
+          return;
+        }
+        if (isMigrating && attempt < 4 && !this._voluntaryDisconnect) {
+          try { peer.destroy(); } catch (_) {}
+          this.peer = null;
+          this._migrateTimer = setTimeout(() => {
+            if (!this._voluntaryDisconnect) {
+              this.enterPublicRoom(roomKey, cleanName, { isMigrating: true, attempt: attempt + 1, carryChips });
+            }
+          }, 850);
           return;
         }
         if (this.callbacks.onError) {
@@ -188,10 +235,32 @@
       });
     },
 
-    _joinAsGuest(roomKey, playerName) {
+    _triggerRoomMigration(roomKey, seatId, playerName) {
+      if (this._voluntaryDisconnect || !roomKey) return;
+      const carryChips = this.callbacks.getLocalChips ? this.callbacks.getLocalChips() : null;
+      const staggerMs = Math.max(250, ((Math.max(1, seatId) - 1) * 450) + 320);
+      this.disconnect(true, true);
+      this.roomKey = roomKey;
+      this.statusText = 'Đang chuyển kết nối bàn...';
+      if (this.callbacks.onToast) {
+        this.callbacks.onToast('🔄 Một người chơi đã rời phòng — đang giữ bàn cho mọi người...');
+      }
+      if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
+      this._migrateTimer = setTimeout(() => {
+        if (!this._voluntaryDisconnect) {
+          this.enterPublicRoom(roomKey, playerName, { isMigrating: true, attempt: 0, carryChips });
+        }
+      }, staggerMs);
+    },
+
+    _joinAsGuest(roomKey, playerName, opts = {}) {
+      const isMigrating = !!opts.isMigrating;
+      const attempt = opts.attempt || 0;
+      const carryChips = typeof opts.carryChips === 'number' ? opts.carryChips : null;
+
       this.mode = 'guest';
       this.roomKey = roomKey;
-      this.statusText = `Đang kết nối vào phòng...`;
+      this.statusText = isMigrating ? `Đang kết nối lại bàn...` : `Đang kết nối vào phòng...`;
       if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
 
       const peer = new window.Peer(undefined, {
@@ -199,22 +268,43 @@
         config: { iceServers: ICE_SERVERS }
       });
       this.peer = peer;
+      let joined = false;
+      let handledDrop = false;
+
+      const handleDrop = () => {
+        if (handledDrop || this._voluntaryDisconnect || this.peer !== peer) return;
+        handledDrop = true;
+        if (joined) {
+          // Was already inside the room and the relay left -> seamlessly migrate without dissolving room!
+          this._triggerRoomMigration(roomKey, this.mySeatId, playerName);
+        } else if (isMigrating && attempt < 4) {
+          // Old relay ID may still be releasing on broker -> retry claiming or joining
+          this._migrateTimer = setTimeout(() => {
+            if (!this._voluntaryDisconnect) {
+              this.enterPublicRoom(roomKey, playerName, { isMigrating: true, attempt: attempt + 1, carryChips });
+            }
+          }, 800);
+        } else {
+          if (this.callbacks.onError) this.callbacks.onError('Không kết nối được tới phòng. Hãy thử vào lại!');
+          this.disconnect();
+          if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
+        }
+      };
 
       peer.on('open', () => {
+        if (this.peer !== peer) return;
         const conn = peer.connect(PEER_PREFIX + codeSafe(roomKey), { reliable: true });
         this.hostConn = conn;
 
         const timeout = setTimeout(() => {
           if (!conn.open) {
-            if (this.callbacks.onError) this.callbacks.onError('Không kết nối được tới chủ phòng. Hãy thử vào lại!');
-            this.disconnect();
-            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
+            handleDrop();
           }
-        }, 10000);
+        }, isMigrating ? 3500 : 10000);
 
         conn.on('open', () => {
           clearTimeout(timeout);
-          conn.send({ type: 'JOIN', name: playerName });
+          conn.send({ type: 'JOIN', name: playerName, chips: carryChips });
         });
 
         conn.on('data', (msg) => {
@@ -223,16 +313,22 @@
             try { conn.send({ type: 'PONG', t: msg.t }); } catch (_) {}
             return;
           }
+          if (msg.type === 'HOST_LEAVING') {
+            handleDrop();
+            return;
+          }
           if (msg.type === 'REJECT' || msg.type === 'KICKED') {
+            this._voluntaryDisconnect = true;
             if (this.callbacks.onError) this.callbacks.onError(msg.reason || 'Đã rời khỏi phòng.');
             this.disconnect();
             if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
             return;
           }
           if (msg.type === 'WELCOME') {
+            joined = true;
             this.mySeatId = msg.seatId;
             this.statusText = `Ghế ${msg.seatId + 1} • ${roomKey}`;
-            if (this.callbacks.onGuestJoined) this.callbacks.onGuestJoined(msg.seatId, roomKey);
+            if (this.callbacks.onGuestJoined) this.callbacks.onGuestJoined(msg.seatId, roomKey, isMigrating);
             if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
             return;
           }
@@ -250,23 +346,22 @@
         });
 
         conn.on('close', () => {
-          if (this.mode === 'guest') {
-            if (this.callbacks.onError) this.callbacks.onError('Chủ phòng đã rời bàn. Bạn đã quay về Sảnh Chờ.');
-            this.disconnect();
-            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
-          }
+          clearTimeout(timeout);
+          handleDrop();
         });
 
         conn.on('error', () => {
-          if (this.mode === 'guest') {
-            if (this.callbacks.onError) this.callbacks.onError('Mất kết nối tới chủ phòng.');
-            this.disconnect();
-            if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
-          }
+          clearTimeout(timeout);
+          handleDrop();
         });
       });
 
       peer.on('error', (err) => {
+        if (this.peer !== peer) return;
+        if (isMigrating && attempt < 4 && !this._voluntaryDisconnect) {
+          handleDrop();
+          return;
+        }
         if (this.callbacks.onError) this.callbacks.onError(`Lỗi vào phòng: ${err ? err.type || err.message : ''}`);
         this.disconnect();
         if (this.callbacks.onForceLobby) this.callbacks.onForceLobby();
@@ -287,7 +382,7 @@
 
       if (msg.type === 'JOIN') {
         if (!this.callbacks.onHostAssignSeat) return;
-        const seatId = this.callbacks.onHostAssignSeat(conn.peer, msg.name);
+        const seatId = this.callbacks.onHostAssignSeat(conn.peer, msg.name, msg.chips);
         if (seatId === null || seatId === undefined) {
           conn.send({ type: 'REJECT', reason: 'Phòng này đã đủ người chơi!' });
           setTimeout(() => { try { conn.close(); } catch (_) {} }, 300);
