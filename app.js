@@ -2386,12 +2386,13 @@
       }
 
       const renderChipStackHTML = (sid, amt) => {
-        const count = Math.min(6, Math.max(1, Math.ceil(amt / Math.max(1000, state.baseBet))));
-        const colors = ['c-gold', 'c-green', 'c-blue', 'c-red', 'c-gold', 'c-red'];
+        const count = Math.min(7, Math.max(1, Math.ceil(amt / Math.max(1000, state.baseBet))));
+        const tierCls = amt >= 50000 ? 'c-vip' : amt >= 10000 ? 'c-blue' : amt >= 5000 ? 'c-red' : 'c-green';
+        const altCls = amt >= 50000 ? 'c-gold' : amt >= 10000 ? 'c-red' : 'c-gold';
         const discs = Array.from({ length: count }).map((_, i) =>
-          `<span class="chip-disc ${colors[i % colors.length]}" style="bottom:${i * 2.6}px;"></span>`
+          `<span class="chip-disc ${i === count - 1 ? tierCls : (i % 2 === 0 ? tierCls : altCls)}" style="bottom:${i * 3}px;"></span>`
         ).join('');
-        return `<div class="seat-chip-stack tabular" data-seat-bet="${sid}"><span class="chip-tower">${discs}</span><span>${fmtChips(amt)}</span></div>`;
+        return `<div class="seat-chip-stack tabular" data-seat-bet="${sid}"><span class="chip-tower" style="height:${14 + count * 3}px;">${discs}</span><span>${fmtChips(amt)}</span></div>`;
       };
 
       let betHTML = '';
@@ -2508,9 +2509,7 @@
       } else if (readyCount < activeSeats.length) {
         bannerEl.textContent = `Đã sẵn sàng ${readyCount}/${activeSeats.length} người — Tất cả bấm "Sẵn Sàng" để bắt đầu!`;
       } else {
-        bannerEl.textContent = isGuest()
-          ? `✅ Tất cả ${readyCount}/${activeSeats.length} đã sẵn sàng — Chờ Chủ phòng bấm Bắt Đầu!`
-          : `✅ Tất cả ${readyCount}/${activeSeats.length} đã sẵn sàng — Bấm "▶ Bắt Đầu Ván Mới"!`;
+        bannerEl.textContent = `✅ Tất cả ${readyCount}/${activeSeats.length} đã sẵn sàng — Đang tự động bắt đầu ván mới...`;
       }
       return;
     }
@@ -2660,8 +2659,8 @@
       const secLeft = MauBinhEngine.getRemainingSec();
 
       // Inline Binh Lủng flags per Chi (F-04)
-      const c2LtC1 = !sp && val.isLung && R.MauBinhRules.compareHands(val.e2, val.e1) < 0;
-      const c3LtC2 = !sp && val.isLung && R.MauBinhRules.compareHands(val.e3, val.e2) < 0;
+      const c2LtC1 = !sp && val.isLung && R.MauBinhRules.compareEval(val.e2, val.e1) < 0;
+      const c3LtC2 = !sp && val.isLung && R.MauBinhRules.compareEval(val.e3, val.e2) < 0;
 
       const renderChiRow = (revealAtStep, chiIdx, chiKey, title, maxLen, cards, evalObj, errText) => {
         const isActive = rd.phase === 'comparing' && step === revealAtStep;
@@ -3027,7 +3026,7 @@
                   </div>
                 </div>
                 <div class="xp-cat-foot">
-                  <span><span class="online-dot"></span> ${g.rooms.length} Phòng trống sẵn sàng</span>
+                  <span><span class="online-dot"></span> ${g.rooms.length} Phòng Online</span>
                   <span class="btn btn-primary btn-sm">Chọn Phòng →</span>
                 </div>
               </article>
@@ -3037,7 +3036,7 @@
       return;
     }
 
-    // Step 2: Selected Category -> 4 Empty Rooms of that Game
+    // Step 2: Selected Category -> 4 Rooms of that Game
     const g = GAME_CATALOG.find(item => item.key === state.lobbyFilter) || GAME_CATALOG[0];
     const tagCls = tagClassByGame[g.key] || '';
     const headerHTML = `
@@ -3046,14 +3045,14 @@
           <button class="btn btn-ghost btn-sm" id="btnBackToCats">← Tất Cả Bộ Môn</button>
           <div class="xp-tc-badge" style="width:42px;height:42px;">${g.iconSvg}</div>
           <div>
-            <div style="font-size:15px;font-weight:900;color:var(--gold);">${g.name} • 4 PHÒNG TRỐNG</div>
+            <div style="font-size:15px;font-weight:900;color:var(--gold);">${g.name} • ${g.rooms.length} PHÒNG ONLINE</div>
             <div style="font-size:12px;color:var(--text-secondary);">${g.desc} • Tối đa ${g.max} người • Tự bắt đầu khi tất cả Sẵn sàng</div>
           </div>
         </div>
       </div>`;
 
     const roomsHTML = g.rooms.map(r => `
-      <article class="xp-table-card" data-enter-room="${r.key}" title="Bấm để vào ${g.name} — ${r.label}">
+      <article class="xp-table-card" data-enter-room="${r.key}" role="button" tabindex="0" title="Bấm để vào ${g.name} — ${r.label}">
         <div class="xp-tc-left">
           <div class="xp-tc-badge">${g.iconSvg}</div>
           <div class="xp-tc-meta">
@@ -3509,6 +3508,13 @@
       if (enterBtn) {
         enterRoom(enterBtn.dataset.enterRoom);
       }
+    });
+    document.getElementById('lobbyGamesGrid').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-open-cat], [data-enter-room]');
+      if (!card || e.target.closest('button')) return;
+      e.preventDefault();
+      card.click();
     });
 
     // Floating X-Poker Emoji Reaction Bar
