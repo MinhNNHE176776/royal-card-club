@@ -2548,3 +2548,37 @@ select:focus-visible {
   .seat-4 { right: -4px; top: 8%; }
   .seat-5 { right: -6px; bottom: 14%; }
 }
+
+/* ==========================================================================
+   ZERO-CHIP GREY AVATAR + 30S REBUY COUNTDOWN OVERLAY
+   ========================================================================== */
+.seat-pod.seat-broke .avatar-circle {
+  filter: grayscale(1) brightness(0.55);
+  border-color: rgba(255, 110, 120, 0.75);
+}
+
+.seat-pod.seat-broke .seat-card-plate {
+  border-color: rgba(224, 70, 80, 0.55);
+}
+
+.avatar-countdown {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(10, 14, 22, 0.62);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+}
+
+.avatar-countdown.urgent {
+  background: rgba(185, 22, 34, 0.78);
+  color: #fff3f4;
+  animation: urgentPulse 0.7s ease-in-out infinite alternate;
+}
