@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROYAL CLUB — X-Poker Style • Liêng • 3 Cây • Mậu Binh • Tiến Lên • Sâm Lốc</title>
   <meta name="description" content="Sảnh bài chuẩn X-Poker UI/UX: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam, Tiến Lên Miền Bắc, Sâm Lốc. Mỗi bộ môn có sẵn 2 bàn online, Host cấp chip tự do." />
-  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="stylesheet" href="styles.css?v=31" />
 </head>
 <body>
   <!-- =====================================================================
@@ -25,6 +25,10 @@
         <div class="xp-name-chip">
           <span class="xp-name-ico">👤</span>
           <input type="text" id="lobbyPlayerName" class="xp-name-input" placeholder="Nhập tên của bạn..." maxlength="16" />
+        </div>
+        <div class="xp-balance-pill" id="lobbyBalancePill" title="Số chip hiện tại của bạn">
+          <span class="chip-dot"></span>
+          <span class="xp-balance-val tabular" id="lobbyMyChips">200,000</span>
         </div>
         <button class="hud-btn gold" id="btnAdminList" style="display:none;" title="Danh sách người chơi &amp; Quản lý chip (Admin)">📋 <span class="btn-txt">List</span></button>
         <button class="hud-btn" id="btnLobbyRules" title="Luật chơi chính thống">📖 <span class="btn-txt">Luật Chơi</span></button>
@@ -268,8 +272,8 @@
   <div class="toast-stack" id="toastStack"></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="rules.js?v=30"></script>
-  <script src="net.js?v=30"></script>
-  <script src="app.js?v=30"></script>
+  <script src="rules.js?v=31"></script>
+  <script src="net.js?v=31"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>
