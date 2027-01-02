@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROYAL CLUB — X-Poker Style • Liêng • 3 Cây • Mậu Binh • Tiến Lên • Sâm Lốc</title>
   <meta name="description" content="Sảnh bài chuẩn X-Poker UI/UX: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam, Tiến Lên Miền Bắc, Sâm Lốc. Mỗi bộ môn có sẵn 2 bàn online, Host cấp chip tự do." />
-  <link rel="stylesheet" href="styles.css?v=27" />
+  <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body>
   <!-- =====================================================================
@@ -26,6 +26,7 @@
           <span class="xp-name-ico">👤</span>
           <input type="text" id="lobbyPlayerName" class="xp-name-input" placeholder="Nhập tên của bạn..." maxlength="16" />
         </div>
+        <button class="hud-btn gold" id="btnAdminList" style="display:none;" title="Danh sách người chơi &amp; Quản lý chip (Admin)">📋 <span class="btn-txt">List</span></button>
         <button class="hud-btn" id="btnLobbyRules" title="Luật chơi chính thống">📖 <span class="btn-txt">Luật Chơi</span></button>
       </div>
     </header>
@@ -73,6 +74,9 @@
         </button>
         <button class="xp-float-btn" id="btnAddBot" title="Thêm 1 AI Bot vào ghế trống">
           🤖 <span class="btn-txt">+Bot</span>
+        </button>
+        <button class="xp-float-btn gold" id="btnTableAdminList" style="display:none;" title="Danh sách người chơi &amp; Quản lý chip (Admin)">
+          📋 <span class="btn-txt">List</span>
         </button>
         <button class="xp-float-btn gold" id="btnHostModal" title="Quản lý Chip & Ghế (Host)">
           💰 <span class="btn-txt">Chip</span>
@@ -249,12 +253,23 @@
     </div>
   </div>
 
+  <!-- ADMIN PLAYER LIST & CHIP CONTROL MODAL -->
+  <div class="modal-backdrop" id="adminListModal" role="dialog" aria-modal="true" aria-label="Danh sách người chơi (Admin)">
+    <div class="modal-panel" style="width:min(700px,96vw);">
+      <div class="modal-header">
+        <h2>📋 DANH SÁCH NGƯỜI CHƠI (ADMIN)</h2>
+        <button class="modal-close" data-close-modal aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="adminListModalBody"></div>
+    </div>
+  </div>
+
   <!-- TOAST STACK -->
   <div class="toast-stack" id="toastStack"></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="rules.js?v=27"></script>
-  <script src="net.js?v=27"></script>
-  <script src="app.js?v=27"></script>
+  <script src="rules.js?v=28"></script>
+  <script src="net.js?v=28"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>
