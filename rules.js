@@ -1291,6 +1291,50 @@
     }
   };
 
+  // =========================================================================
+  // 7. CÁT TÊ 6 LÁ MIỀN NAM (Official 6-Card Southern Vietnamese Rules, 2–6P)
+  // - 52-card deck, 6 cards per player, rank order: 2 < 3 < ... < K < A (14)
+  // - Instant Wins (Thắng Trắng): Tứ Quý, 6 lá cùng chất, 6 lá nhỏ hơn 6
+  // - Rounds 1–4: Win at least 1 trick to earn Tùng; 0 Tùng = Chết Tùng (out)
+  // - Round 5: Chưng bài (Round 4 winner leads Chưng; survivors beat or fold)
+  // - Round 6: Final card reveal (Round 5 winner leads; highest same suit wins)
+  // =========================================================================
+  const CatTeRules = {
+    sortHand(cards) {
+      return (cards || []).slice().sort((a, b) => (SUIT_RANK_TL_MB[a.suit] - SUIT_RANK_TL_MB[b.suit]) || (a.rank - b.rank));
+    },
+
+    canBeatTrick(card, highestCard) {
+      if (!card) return false;
+      if (!highestCard) return true;
+      return card.suit === highestCard.suit && card.rank > highestCard.rank;
+    },
+
+    findBeatCards(hand, highestCard) {
+      if (!hand || !hand.length) return [];
+      if (!highestCard) return this.sortHand(hand);
+      return hand
+        .filter(c => c && this.canBeatTrick(c, highestCard))
+        .sort((a, b) => a.rank - b.rank);
+    },
+
+    checkInstantWin(cards) {
+      if (!cards || cards.length !== 6) return null;
+      const byRank = {};
+      cards.forEach(c => { byRank[c.rank] = (byRank[c.rank] || 0) + 1; });
+      if (Object.values(byRank).some(v => v >= 4)) {
+        return { label: 'Tứ Quý (Thắng Trắng)', mult: 3 };
+      }
+      if (cards.every(c => c.suit === cards[0].suit)) {
+        return { label: '6 Lá Cùng Chất (Thắng Trắng)', mult: 3 };
+      }
+      if (cards.every(c => c.rank < 6)) {
+        return { label: '6 Lá Nhỏ Hơn 6 (Thắng Trắng)', mult: 2 };
+      }
+      return null;
+    }
+  };
+
   return {
     SUITS,
     SUIT_SYMBOL,
@@ -1307,6 +1351,7 @@
     MauBinhRules,
     TienLenRules,
     TienLenBacRules,
-    SamLocRules
+    SamLocRules,
+    CatTeRules
   };
 }));
