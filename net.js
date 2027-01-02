@@ -390,8 +390,87 @@
       });
     },
 
+    _probePeer: null,
+
+    stopProbe() {
+      if (this._probePeer) {
+        try { this._probePeer.destroy(); } catch (_) {}
+        this._probePeer = null;
+      }
+    },
+
+    probeRooms(roomKeys, onResult) {
+      this.stopProbe();
+      if (!this.isAvailable() || !Array.isArray(roomKeys) || !roomKeys.length) return;
+      const peer = new window.Peer(undefined, {
+        debug: 0,
+        config: { iceServers: ICE_SERVERS }
+      });
+      this._probePeer = peer;
+      const settled = new Set();
+
+      const finish = (rk, info) => {
+        if (settled.has(rk) || this._probePeer !== peer) return;
+        settled.add(rk);
+        if (typeof onResult === 'function') onResult(rk, info);
+        if (settled.size >= roomKeys.length) {
+          setTimeout(() => {
+            if (this._probePeer === peer) this.stopProbe();
+          }, 120);
+        }
+      };
+
+      peer.on('error', (err) => {
+        if (this._probePeer !== peer) return;
+        const msg = String(err && err.message ? err.message : '');
+        roomKeys.forEach(rk => {
+          if (msg.includes(PEER_PREFIX + codeSafe(rk))) {
+            finish(rk, { count: 0, inProgress: false });
+          }
+        });
+      });
+
+      peer.on('open', () => {
+        if (this._probePeer !== peer) return;
+        roomKeys.forEach(rk => {
+          const targetId = PEER_PREFIX + codeSafe(rk);
+          let conn = null;
+          const timer = setTimeout(() => {
+            finish(rk, { count: 0, inProgress: false });
+            try { if (conn) conn.close(); } catch (_) {}
+          }, 2200);
+          try {
+            conn = peer.connect(targetId, { reliable: true });
+            conn.on('open', () => {
+              try { conn.send({ type: 'PROBE' }); } catch (_) {}
+            });
+            conn.on('data', (msg) => {
+              if (msg && msg.type === 'PROBE_RES') {
+                clearTimeout(timer);
+                finish(rk, { count: Number(msg.count) || 0, inProgress: !!msg.inProgress });
+                try { conn.close(); } catch (_) {}
+              }
+            });
+            conn.on('error', () => {
+              clearTimeout(timer);
+              finish(rk, { count: 0, inProgress: false });
+            });
+          } catch (_) {
+            clearTimeout(timer);
+            finish(rk, { count: 0, inProgress: false });
+          }
+        });
+      });
+    },
+
     _handleHostReceive(conn, msg) {
       if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'PROBE') {
+        const info = this.callbacks.getRoomProbeInfo ? this.callbacks.getRoomProbeInfo() : { count: 1, inProgress: false };
+        try { conn.send({ type: 'PROBE_RES', count: info.count, inProgress: info.inProgress }); } catch (_) {}
+        setTimeout(() => { try { conn.close(); } catch (_) {} }, 80);
+        return;
+      }
       const existing = this.guestConns.get(conn.peer);
       if (existing) existing.lastSeen = Date.now();
 
