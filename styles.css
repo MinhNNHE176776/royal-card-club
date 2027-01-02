@@ -2582,3 +2582,51 @@ select:focus-visible {
   color: #fff3f4;
   animation: urgentPulse 0.7s ease-in-out infinite alternate;
 }
+
+/* ==========================================================================
+   JACKPOT / BIG WIN / ĂN TRẮNG GOLDEN SPLASH OVERLAY
+   ========================================================================== */
+.fx-jackpot-banner {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  padding: 14px 28px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 0%, rgba(255, 226, 132, 0.96) 0%, rgba(196, 128, 18, 0.96) 55%, rgba(112, 58, 6, 0.98) 100%);
+  border: 2.5px solid #fff7d6;
+  box-shadow:
+    0 0 42px rgba(255, 200, 64, 0.85),
+    0 18px 46px rgba(0, 0, 0, 0.78),
+    inset 0 2px 6px rgba(255, 255, 255, 0.65);
+  text-align: center;
+  z-index: 60;
+  pointer-events: none;
+  animation: jackpotBurst 2.6s cubic-bezier(0.18, 0.88, 0.25, 1) forwards;
+}
+
+.fx-jp-title {
+  font-size: 24px;
+  font-weight: 950;
+  letter-spacing: 0.06em;
+  color: #1f1102;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(255, 245, 200, 0.9);
+  white-space: nowrap;
+}
+
+.fx-jp-sub {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff9e6;
+  margin-top: 3px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+@keyframes jackpotBurst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(0.92); }
+}
