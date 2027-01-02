@@ -346,7 +346,9 @@
       desc: '3 lá Poker • Sáp > Liêng > Ảnh > Điểm',
       rooms: [
         { key: 'lieng-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Sàn 2K' },
-        { key: 'lieng-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Sàn 5K' }
+        { key: 'lieng-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Sàn 5K' },
+        { key: 'lieng-3', label: 'Phòng 3', baseBet: 10000, stakes: 'Sàn 10K' },
+        { key: 'lieng-4', label: 'Phòng 4', baseBet: 20000, stakes: 'Sàn 20K' }
       ]
     },
     {
@@ -354,7 +356,9 @@
       desc: 'Bộ 36 lá A–9 • Cầm Chương • 10đ A♦',
       rooms: [
         { key: 'bacay-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Cược 2K' },
-        { key: 'bacay-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Cược 5K' }
+        { key: 'bacay-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Cược 5K' },
+        { key: 'bacay-3', label: 'Phòng 3', baseBet: 10000, stakes: 'Cược 10K' },
+        { key: 'bacay-4', label: 'Phòng 4', baseBet: 20000, stakes: 'Cược 20K' }
       ]
     },
     {
@@ -362,7 +366,9 @@
       desc: '13 lá 3 Chi • Xếp bài & So Hàng Đặc Biệt',
       rooms: [
         { key: 'maubinh-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Chi' },
-        { key: 'maubinh-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Chi' }
+        { key: 'maubinh-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Chi' },
+        { key: 'maubinh-3', label: 'Phòng 3', baseBet: 10000, stakes: '10K / Chi' },
+        { key: 'maubinh-4', label: 'Phòng 4', baseBet: 20000, stakes: '20K / Chi' }
       ]
     },
     {
@@ -370,7 +376,9 @@
       desc: '13 lá • 3♠ đi trước • Chặt Heo & Đôi Thông',
       rooms: [
         { key: 'tienlen-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
-        { key: 'tienlen-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+        { key: 'tienlen-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' },
+        { key: 'tienlen-3', label: 'Phòng 3', baseBet: 10000, stakes: '10K / Lá' },
+        { key: 'tienlen-4', label: 'Phòng 4', baseBet: 20000, stakes: '20K / Lá' }
       ]
     },
     {
@@ -378,7 +386,9 @@
       desc: '13 lá • Đồng Chất / Đồng Màu • Cấm 2 cuối',
       rooms: [
         { key: 'tienlenbac-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
-        { key: 'tienlenbac-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+        { key: 'tienlenbac-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' },
+        { key: 'tienlenbac-3', label: 'Phòng 3', baseBet: 10000, stakes: '10K / Lá' },
+        { key: 'tienlenbac-4', label: 'Phòng 4', baseBet: 20000, stakes: '20K / Lá' }
       ]
     },
     {
@@ -386,7 +396,9 @@
       desc: '10 lá • Không phân biệt chất • Báo Sâm & A-2-3',
       rooms: [
         { key: 'samloc-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
-        { key: 'samloc-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+        { key: 'samloc-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' },
+        { key: 'samloc-3', label: 'Phòng 3', baseBet: 10000, stakes: '10K / Lá' },
+        { key: 'samloc-4', label: 'Phòng 4', baseBet: 20000, stakes: '20K / Lá' }
       ]
     },
     {
@@ -394,7 +406,9 @@
       desc: '6 lá Miền Nam • Tranh Tùng 4 vòng • Chưng & Lật cuối',
       rooms: [
         { key: 'catte-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Sàn 2K' },
-        { key: 'catte-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Sàn 5K' }
+        { key: 'catte-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Sàn 5K' },
+        { key: 'catte-3', label: 'Phòng 3', baseBet: 10000, stakes: 'Sàn 10K' },
+        { key: 'catte-4', label: 'Phòng 4', baseBet: 20000, stakes: 'Sàn 20K' }
       ]
     }
   ];
@@ -2884,40 +2898,74 @@
       catte: 'tag-blue'
     };
 
-    const gamesToShow = state.lobbyFilter === 'all'
-      ? GAME_CATALOG
-      : GAME_CATALOG.filter(g => g.key === state.lobbyFilter);
-
-    const rows = [];
-    gamesToShow.forEach(g => {
-      const tagCls = tagClassByGame[g.key] || '';
-      g.rooms.forEach(r => {
-        rows.push(`
-          <article class="xp-table-card" data-enter-room="${r.key}" title="Bấm để vào bàn ${g.name} — ${r.label}">
-            <div class="xp-tc-left">
-              <div class="xp-tc-badge">${g.iconSvg}</div>
-              <div class="xp-tc-meta">
-                <div class="xp-tc-top">
-                  <span class="xp-game-tag ${tagCls}">${g.name}</span>
-                  <span class="xp-tc-title">${r.label}</span>
+    // Step 1: Root Lobby -> 7 Game Categories
+    if (state.lobbyFilter === 'all') {
+      grid.innerHTML = `
+        <div class="xp-cat-grid">
+          ${GAME_CATALOG.map(g => {
+            const tagCls = tagClassByGame[g.key] || '';
+            return `
+              <article class="xp-cat-card" data-open-cat="${g.key}" role="button" tabindex="0" title="Mở danh sách 4 phòng ${g.name}">
+                <div class="xp-cat-top">
+                  <div class="xp-tc-badge">${g.iconSvg}</div>
+                  <div class="xp-tc-meta">
+                    <div class="xp-tc-top">
+                      <span class="xp-game-tag ${tagCls}">Tối đa ${g.max}P</span>
+                      <span class="xp-tc-title">${g.name}</span>
+                    </div>
+                    <div class="xp-cat-desc">${g.desc}</div>
+                  </div>
                 </div>
-                <div class="xp-tc-stats">
-                  <span><span class="online-dot"></span> <strong>${r.stakes}</strong></span>
-                  <span>• Tối đa ${g.max} ghế</span>
-                  <span>• Sẵn sàng ≥2</span>
+                <div class="xp-cat-foot">
+                  <span><span class="online-dot"></span> ${g.rooms.length} Phòng trống sẵn sàng</span>
+                  <span class="btn btn-primary btn-sm">Chọn Phòng →</span>
                 </div>
-              </div>
-            </div>
-            <div class="xp-tc-right">
-              <button class="btn btn-ghost btn-sm" data-copy-room="${r.key}" title="Copy link mời vào ${g.name} ${r.label}">🔗</button>
-              <button class="btn btn-primary btn-sm" data-enter-room="${r.key}">Vào Bàn</button>
-            </div>
-          </article>
-        `);
-      });
-    });
+              </article>
+            `;
+          }).join('')}
+        </div>`;
+      return;
+    }
 
-    grid.innerHTML = rows.join('');
+    // Step 2: Selected Category -> 4 Empty Rooms of that Game
+    const g = GAME_CATALOG.find(item => item.key === state.lobbyFilter) || GAME_CATALOG[0];
+    const tagCls = tagClassByGame[g.key] || '';
+    const headerHTML = `
+      <div class="xp-cat-header">
+        <div class="xp-cat-header-left">
+          <button class="btn btn-ghost btn-sm" id="btnBackToCats">← Tất Cả Bộ Môn</button>
+          <div class="xp-tc-badge" style="width:42px;height:42px;">${g.iconSvg}</div>
+          <div>
+            <div style="font-size:15px;font-weight:900;color:var(--gold);">${g.name} • 4 PHÒNG TRỐNG</div>
+            <div style="font-size:12px;color:var(--text-secondary);">${g.desc} • Tối đa ${g.max} người • Tự bắt đầu khi tất cả Sẵn sàng</div>
+          </div>
+        </div>
+      </div>`;
+
+    const roomsHTML = g.rooms.map(r => `
+      <article class="xp-table-card" data-enter-room="${r.key}" title="Bấm để vào ${g.name} — ${r.label}">
+        <div class="xp-tc-left">
+          <div class="xp-tc-badge">${g.iconSvg}</div>
+          <div class="xp-tc-meta">
+            <div class="xp-tc-top">
+              <span class="xp-game-tag ${tagCls}">${g.name}</span>
+              <span class="xp-tc-title">${r.label}</span>
+            </div>
+            <div class="xp-tc-stats">
+              <span><span class="online-dot"></span> <strong>${r.stakes}</strong></span>
+              <span>• Tối đa ${g.max} ghế</span>
+              <span>• Sẵn sàng hết → Chơi ngay</span>
+            </div>
+          </div>
+        </div>
+        <div class="xp-tc-right">
+          <button class="btn btn-ghost btn-sm" data-copy-room="${r.key}" title="Copy link mời vào ${g.name} ${r.label}">🔗</button>
+          <button class="btn btn-primary btn-sm" data-enter-room="${r.key}">Vào Phòng</button>
+        </div>
+      </article>
+    `).join('');
+
+    grid.innerHTML = `${headerHTML}${roomsHTML}`;
   }
 
   function showLobby() {
@@ -3318,13 +3366,32 @@
     });
 
     document.getElementById('lobbyGamesGrid').addEventListener('click', (e) => {
+      if (e.target.closest('#btnBackToCats')) {
+        state.lobbyFilter = 'all';
+        document.querySelectorAll('#lobbyFilterBar .xp-filter-pill').forEach(p => {
+          p.classList.toggle('active', p.dataset.filter === 'all');
+        });
+        renderLobby();
+        return;
+      }
+      const catCard = e.target.closest('[data-open-cat]');
+      if (catCard) {
+        const cat = catCard.dataset.openCat;
+        state.lobbyFilter = cat;
+        document.querySelectorAll('#lobbyFilterBar .xp-filter-pill').forEach(p => {
+          p.classList.toggle('active', p.dataset.filter === cat);
+        });
+        SFX.card();
+        renderLobby();
+        return;
+      }
       const copyBtn = e.target.closest('[data-copy-room]');
       if (copyBtn) {
         e.stopPropagation();
         const u = new URL(window.location.href);
         u.searchParams.set('room', copyBtn.dataset.copyRoom);
         navigator.clipboard?.writeText(u.toString())
-          .then(() => showToast('Đã copy link mời bàn — gửi cho bạn bè!'))
+          .then(() => showToast('Đã copy link mời phòng — gửi cho bạn bè!'))
           .catch(() => showToast(u.toString()));
         return;
       }
