@@ -516,6 +516,7 @@
     leaveAfterHand: false,
     lastMbResult: null,
     mbTimerInterval: null,
+    rebuyTicker: null,
     mbMobileOppId: null,
     tlSortByGroup: false,
     gameLog: []
@@ -584,7 +585,7 @@
 
   function resetHumanReady() {
     state.seats.forEach(s => {
-      if (s.active) s.ready = !!s.isBot;
+      if (s.active && s.chips >= state.baseBet) s.ready = !!s.isBot;
       else s.ready = false;
     });
   }
@@ -596,9 +597,92 @@
     }
   }
 
+  function stopRebuyTicker() {
+    if (state.rebuyTicker) {
+      clearInterval(state.rebuyTicker);
+      state.rebuyTicker = null;
+    }
+  }
+
+  function syncRebuyTimers() {
+    if (state.view !== 'room') { stopRebuyTicker(); return; }
+    const betweenHands = !state.round || state.round.phase === 'showdown';
+    const now = Date.now();
+    let anyBroke = false;
+
+    if (!isGuest()) {
+      for (const s of state.seats) {
+        if (!s.active) { s.rebuyEndsAt = null; continue; }
+        if (betweenHands && s.chips < state.baseBet) {
+          s.ready = false;
+          if (!s.rebuyEndsAt) s.rebuyEndsAt = now + 30000;
+          anyBroke = true;
+        } else if (s.chips >= state.baseBet) {
+          s.rebuyEndsAt = null;
+        }
+      }
+    } else {
+      anyBroke = state.seats.some(s => s.active && s.rebuyEndsAt);
+    }
+
+    if (anyBroke) ensureRebuyTicker();
+    else stopRebuyTicker();
+  }
+
+  function ensureRebuyTicker() {
+    if (state.rebuyTicker) return;
+    state.rebuyTicker = setInterval(() => {
+      if (state.view !== 'room') { stopRebuyTicker(); return; }
+      const now = Date.now();
+      let stillAny = false;
+      const expiredSeats = [];
+
+      state.seats.forEach(s => {
+        if (!s.active || !s.rebuyEndsAt) return;
+        const sec = Math.max(0, Math.ceil((s.rebuyEndsAt - now) / 1000));
+        stillAny = true;
+        const cdEl = document.querySelector(`[data-rebuy-cd="${s.id}"]`);
+        if (cdEl) {
+          cdEl.textContent = `${sec}s`;
+          cdEl.classList.toggle('urgent', sec <= 10);
+        }
+        const tagEl = document.querySelector(`[data-rebuy-tag="${s.id}"]`);
+        if (tagEl) tagEl.textContent = `💸 HẾT CHIP (${sec}s)`;
+        if (sec <= 0) expiredSeats.push(s);
+      });
+
+      if (!stillAny) { stopRebuyTicker(); return; }
+
+      if (!isGuest() && expiredSeats.length) {
+        let hostExpired = false;
+        expiredSeats.forEach(s => {
+          if (s.chips >= state.baseBet) { s.rebuyEndsAt = null; return; }
+          if (s.id === 0) {
+            hostExpired = true;
+          } else if (s.isRemote) {
+            const msg = `⏰ ${s.name} hết 30s chưa bơm chip — đã rời khỏi phòng.`;
+            showToast(msg); Net.broadcastToast(msg);
+            Net.kickSeat(s.id);
+          } else if (s.isBot) {
+            const bName = s.name;
+            s.active = false; s.isBot = false; s.ready = false; s.rebuyEndsAt = null;
+            showToast(`⏰ ${bName} hết chip quá 30s — đã rời khỏi phòng.`);
+          }
+        });
+        if (hostExpired) {
+          showToast('⏰ Hết 30s chưa bơm thêm chip — bạn đã rời khỏi phòng!');
+          showLobby();
+          return;
+        }
+        renderAll();
+      }
+    }, 500);
+  }
+
   function clearTimers() {
     while (state.timers.length) clearTimeout(state.timers.pop());
     stopMbTimer();
+    stopRebuyTicker();
     state.animBusy = false;
   }
 
@@ -717,7 +801,8 @@
       handNumber: state.handNumber,
       seats: state.seats.map(s => ({
         id: s.id, name: s.name, chips: s.chips, active: s.active,
-        isBot: s.isBot, isRemote: s.isRemote, ready: !!s.ready, avatar: s.avatar, color: s.color
+        isBot: s.isBot, isRemote: s.isRemote, ready: !!s.ready,
+        rebuyEndsAt: s.rebuyEndsAt || null, avatar: s.avatar, color: s.color
       })),
       round: safeRound
     };
@@ -2424,8 +2509,14 @@
       if (p && state.game === 'lieng' && p.bet > 0 && rd.phase !== 'showdown') betHTML = renderChipStackHTML(seatId, p.bet);
       else if (p && state.game === 'bacay' && !p.isChuong && p.bet > 0) betHTML = renderChipStackHTML(seatId, p.bet);
 
+      const isBroke = seat.active && !!seat.rebuyEndsAt && seat.chips < state.baseBet;
+      const rebuySec = isBroke ? Math.max(0, Math.ceil((seat.rebuyEndsAt - Date.now()) / 1000)) : 0;
+
       let tagHTML = '';
       if (!seat.active) tagHTML = `<div class="seat-status-tag">GHẾ TRỐNG</div>`;
+      else if (isBroke) {
+        tagHTML = `<div class="seat-status-tag tag-fold" data-rebuy-tag="${seatId}">💸 HẾT CHIP (${rebuySec}s)</div>`;
+      }
       else if (!rd || rd.phase === 'showdown') {
         const readyPill = seat.ready
           ? `<div class="seat-status-tag tag-win">✓ SẴN SÀNG</div>`
@@ -2450,6 +2541,7 @@
         <div class="seat-card-plate" data-open-host="${seatId}" title="${isGuest() ? seat.name : `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}`}">
           <div class="avatar-wrap">
             <div class="avatar-circle" style="background:${seat.active ? seat.color : '#1e2532'}">${seat.active ? seat.avatar : '+'}</div>
+            ${isBroke ? `<div class="avatar-countdown ${rebuySec <= 10 ? 'urgent' : ''}" data-rebuy-cd="${seatId}">${rebuySec}s</div>` : ''}
             ${badgeText ? `<div class="dealer-badge">${badgeText}</div>` : ''}
           </div>
           <div class="seat-info">
@@ -2461,7 +2553,7 @@
           </div>
         </div>`;
 
-      const basePodCls = `seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}`;
+      const basePodCls = `seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isBroke ? 'seat-broke' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}`;
 
       // 6-seat horizontal non-overlapping layout (Liêng, 3 Cây, Cát Tê)
       if (maxCap === 6) {
@@ -2752,16 +2844,19 @@
       const readyCount = activeSeats.filter(s => s.ready).length;
       const canStart = activeSeats.length >= 2 && readyCount === activeSeats.length;
       const myReady = !!(mySeat && mySeat.ready);
+      const myBroke = !!(mySeat && mySeat.chips < state.baseBet);
 
       leftEl.innerHTML = `
         <div class="hero-hand-summary">
           <span class="hero-strength-label">Chip của bạn: ${fmtChips(mySeat ? mySeat.chips : 0)} • Sẵn sàng: ${readyCount}/${activeSeats.length}</span>
-          <span class="hero-hint-sub">${activeSeats.length < 2 ? 'Cần tối thiểu 2 người trong phòng (gửi Link Phòng hoặc bấm + Bot)' : (canStart ? '✅ Tất cả đã sẵn sàng!' : 'Tất cả người chơi cần bấm "Sẵn Sàng" để bắt đầu')}</span>
+          <span class="hero-hint-sub">${myBroke ? '💸 Hết chip! Hãy bơm thêm chip trong 30s hoặc bạn sẽ tự động rời phòng.' : (activeSeats.length < 2 ? 'Cần tối thiểu 2 người trong phòng (gửi Link Phòng hoặc bấm + Bot)' : (canStart ? '✅ Tất cả đã sẵn sàng!' : 'Tất cả người chơi cần bấm "Sẵn Sàng" để bắt đầu'))}</span>
         </div>`;
 
-      const readyBtnHTML = myReady
-        ? `<button class="btn btn-ghost" id="btnToggleReady">✕ Hủy Sẵn Sàng</button>`
-        : `<button class="btn btn-call" id="btnToggleReady">✓ Sẵn Sàng</button>`;
+      const readyBtnHTML = myBroke
+        ? `<button class="btn btn-fold" id="btnToggleReady" disabled>💸 Hết Chip</button>`
+        : (myReady
+          ? `<button class="btn btn-ghost" id="btnToggleReady">✕ Hủy Sẵn Sàng</button>`
+          : `<button class="btn btn-call" id="btnToggleReady">✓ Sẵn Sàng</button>`);
       const mbDetailBtnHTML = (state.game === 'maubinh' && state.lastMbResult)
         ? `<button class="btn btn-ghost" id="btnMbShowResult">📊 Chi Tiết Ván</button>`
         : '';
@@ -3006,6 +3101,7 @@
     const isMbFull = state.view === 'room' && state.game === 'maubinh' && state.round && (state.round.phase === 'comparing' || state.round.phase === 'showdown');
     document.body.classList.toggle('mb-full-arena', !!isMbFull);
     if (state.view !== 'room') return;
+    syncRebuyTimers();
     renderHudRoomHeader();
     renderSeats();
     renderTableCenter();
@@ -3256,14 +3352,14 @@
     if (isGuest()) return false;
     if (state.round && state.round.phase !== 'showdown') return false;
     const activeSeats = state.seats.filter(x => x.active);
-    if (activeSeats.length >= 2 && activeSeats.every(x => x.ready)) {
+    if (activeSeats.length >= 2 && activeSeats.every(x => x.ready && x.chips >= state.baseBet)) {
       const msg = '✅ Tất cả đã sẵn sàng — Tự động bắt đầu ván mới!';
       showToast(msg);
       Net.broadcastToast(msg);
       renderAll();
       schedule(() => {
         const curActive = state.seats.filter(x => x.active);
-        if ((!state.round || state.round.phase === 'showdown') && curActive.length >= 2 && curActive.every(x => x.ready)) {
+        if ((!state.round || state.round.phase === 'showdown') && curActive.length >= 2 && curActive.every(x => x.ready && x.chips >= state.baseBet)) {
           startNewHand();
         }
       }, 450);
@@ -3273,6 +3369,14 @@
   }
 
   function toggleReady(seatId) {
+    const localSeat = state.seats[seatId];
+    if (localSeat && localSeat.chips < state.baseBet) {
+      if (seatId === mySeatId()) {
+        showToast('💸 Bạn đã hết chip — hãy bơm thêm chip để Sẵn sàng!');
+        SFX.error();
+      }
+      return;
+    }
     if (isGuest()) {
       Net.sendToHost({ type: 'TOGGLE_READY' });
       SFX.card();
