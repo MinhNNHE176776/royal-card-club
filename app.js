@@ -4131,17 +4131,28 @@
         showLobby();
       },
       onToast(text) { showToast(text); },
-      onHostReady(roomKey, hostName, isOnline) {
+      getLocalChips() {
+        const s = state.seats[mySeatId()];
+        return s && typeof s.chips === 'number' ? s.chips : null;
+      },
+      onHostReady(roomKey, hostName, isOnline, isMigrating = false, carryChips = null) {
         const meta = getRoomMeta(roomKey);
+        clearTimers();
+        state.round = null;
+        state.someoneLeftSinceHand = isMigrating;
+        state.seats = defaultSeats();
         state.seats[0].name = hostName;
         state.seats[0].avatar = initials(hostName);
+        state.seats[0].chips = typeof carryChips === 'number' ? carryChips : getLedgerChips(hostName, 200000);
         state.seats[0].ready = false;
-        showToast(isOnline
-          ? `🟢 Đã vào bàn ${meta.game.name} • ${meta.room.label}!`
-          : `Đã mở ${meta.game.name} • ${meta.room.label} (Offline)`);
+        showToast(isMigrating
+          ? `✅ Phòng vẫn đang mở! Chờ mọi người kết nối lại và bấm Sẵn Sàng.`
+          : (isOnline
+            ? `🟢 Đã vào bàn ${meta.game.name} • ${meta.room.label}!`
+            : `Đã mở ${meta.game.name} • ${meta.room.label} (Offline)`));
         renderAll();
       },
-      onHostAssignSeat(peerId, guestName) {
+      onHostAssignSeat(peerId, guestName, carryChips = null) {
         const meta = getRoomMeta(state.roomKey);
         const maxCap = meta.game.max;
         let target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.active && !s.isRemote);
@@ -4154,7 +4165,7 @@
         target.peerId = peerId;
         target.name = guestName || `Khách ${target.id + 1}`;
         target.avatar = initials(target.name);
-        target.chips = getLedgerChips(target.name, 200000);
+        target.chips = typeof carryChips === 'number' ? Math.max(0, Math.round(carryChips)) : getLedgerChips(target.name, 200000);
         const msg = `🟢 ${target.name} đã vào Ghế ${target.id + 1}!`;
         showToast(msg);
         Net.broadcastToast(msg);
