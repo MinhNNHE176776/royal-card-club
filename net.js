@@ -56,7 +56,7 @@
         const r = u.searchParams.get('room');
         if (!r) return null;
         const clean = r.trim().toLowerCase();
-        if (/^(lieng|bacay|maubinh|tienlen|tienlenbac|samloc)-[12]$/.test(clean)) return clean;
+        if (/^(lieng|bacay|maubinh|tienlen|tienlenbac|samloc|catte)-[12]$/.test(clean)) return clean;
         return null;
       } catch (_) {
         return null;
