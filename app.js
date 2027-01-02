@@ -319,6 +319,14 @@
       <rect x="8" y="10" width="18" height="26" rx="3" transform="rotate(-14 17 23)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.5"/>
       <rect x="21" y="9" width="18" height="26" rx="3" transform="rotate(14 30 22)" fill="#fcfbf8" stroke="#e5b85c" stroke-width="1.5"/>
       <path d="M27 6L17 24h7l-3 18 12-20h-7l1-16z" fill="#f0b93c" stroke="#181207" stroke-width="1.3" stroke-linejoin="round"/>
+    </svg>`,
+    catte: `<svg viewBox="0 0 48 48" width="32" height="32" fill="none" aria-hidden="true">
+      <rect x="6" y="11" width="18" height="26" rx="3" transform="rotate(-15 15 24)" fill="#1e88e5" stroke="#90caf9" stroke-width="1.5"/>
+      <rect x="15" y="7" width="18" height="26" rx="3" fill="#e53935" stroke="#ffab91" stroke-width="1.6"/>
+      <rect x="24" y="11" width="18" height="26" rx="3" transform="rotate(15 33 24)" fill="#26a65b" stroke="#80e29d" stroke-width="1.5"/>
+      <text x="24" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="900" font-family="sans-serif">A♥</text>
+      <circle cx="35" cy="36" r="8" fill="#e5b85c" stroke="#fff4d2" stroke-width="1.6"/>
+      <text x="35" y="39.5" text-anchor="middle" fill="#1a1205" font-size="9.5" font-weight="900" font-family="sans-serif">6</text>
     </svg>`
   };
 
@@ -367,7 +375,7 @@
     },
     {
       key: 'tienlenbac', name: 'TIẾN LÊN MIỀN BẮC', icon: '♥', iconSvg: GAME_ICONS.tienlenbac, max: 4,
-      desc: '13 lá • Đồng Chất / Đồng Màu • Tứ Quý chặt 2',
+      desc: '13 lá • Đồng Chất / Đồng Màu • Cấm 2 cuối',
       rooms: [
         { key: 'tienlenbac-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
         { key: 'tienlenbac-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
@@ -379,6 +387,14 @@
       rooms: [
         { key: 'samloc-1', label: 'Phòng 1', baseBet: 2000, stakes: '2K / Lá' },
         { key: 'samloc-2', label: 'Phòng 2', baseBet: 5000, stakes: '5K / Lá' }
+      ]
+    },
+    {
+      key: 'catte', name: 'CÁT TÊ 6 LÁ', icon: '★', iconSvg: GAME_ICONS.catte, max: 6,
+      desc: '6 lá Miền Nam • Tranh Tùng 4 vòng • Chưng & Lật cuối',
+      rooms: [
+        { key: 'catte-1', label: 'Phòng 1', baseBet: 2000, stakes: 'Sàn 2K' },
+        { key: 'catte-2', label: 'Phòng 2', baseBet: 5000, stakes: 'Sàn 5K' }
       ]
     }
   ];
@@ -426,6 +442,7 @@
     // Client-local UI selections (not overwritten on guest state sync)
     localSelectedTl: new Set(),
     localSelectedMb: null,
+    localSelectedCt: null,
     localRaiseAmount: 4000,
     mbUndoStack: [],
     mbSuggestPreview: null,
@@ -580,6 +597,19 @@
             cardCount: p.cards.length,
             cards: (isSelf || isShowdown) ? p.cards : p.cards.map(() => null)
           };
+        } else if (rd.game === 'catte') {
+          safePlayers[sid] = {
+            seatId: p.seatId,
+            tungs: p.tungs || 0,
+            deadTung: !!p.deadTung,
+            trickCard: (p.trickFaceUp || isShowdown) ? p.trickCard : (p.trickCard ? null : undefined),
+            hasTrickCard: !!p.trickCard,
+            trickFaceUp: !!p.trickFaceUp,
+            tag: p.tag,
+            tagClass: p.tagClass,
+            cardCount: p.cards.length,
+            cards: (isSelf || isShowdown) ? p.cards : p.cards.map(() => null)
+          };
         }
       }
 
@@ -589,6 +619,11 @@
         revealStep: rd.revealStep || 0,
         arrangeEndsAt: rd.arrangeEndsAt || null,
         mbResult: rd.mbResult || null,
+        trickNum: rd.trickNum || 0,
+        leadSuit: rd.leadSuit || null,
+        highestCard: rd.highestCard || null,
+        highestOwner: rd.highestOwner ?? null,
+        chungOwnerId: rd.chungOwnerId ?? null,
         order: rd.order,
         players: safePlayers,
         pot: rd.pot,
@@ -1836,6 +1871,394 @@
   };
 
   // =========================================================================
+  // GAME 7: CÁT TÊ 6 LÁ MIỀN NAM ENGINE (2–6 PLAYERS)
+  // =========================================================================
+  const CatTeEngine = {
+    lastWinnerId: null,
+
+    _rotateOrder(list, startId) {
+      const idx = list.indexOf(startId);
+      if (idx <= 0) return list.slice();
+      return [...list.slice(idx), ...list.slice(0, idx)];
+    },
+
+    startHand() {
+      if (isGuest()) return;
+      clearTimers();
+      const prevOrder = state.round && state.round.order ? state.round.order.slice() : null;
+      const eligible = state.seats.filter(s => s.active && s.chips >= state.baseBet);
+      if (eligible.length < 2) { showToast('Cần ít nhất 2 người đủ chip để chơi Cát Tê!'); state.round = null; renderAll(); return; }
+      state.handNumber++;
+      const activeList = eligible.slice(0, 6);
+      const deck = R.shuffle(R.createDeck52());
+      const players = {};
+      let pot = 0;
+
+      activeList.forEach(seat => {
+        const ante = Math.min(seat.chips, state.baseBet);
+        seat.chips -= ante;
+        pot += ante;
+        const cards = R.CatTeRules.sortHand(deck.splice(0, 6));
+        players[seat.id] = {
+          seatId: seat.id,
+          cards,
+          tungs: 0,
+          deadTung: false,
+          trickCard: null,
+          trickFaceUp: false,
+          tag: '0 Tùng',
+          tagClass: 'tag-info'
+        };
+      });
+
+      const order = activeList.map(s => s.id);
+      const firstId = (this.lastWinnerId !== null && players[this.lastWinnerId]) ? this.lastWinnerId : order[0];
+      const trickOrder = this._rotateOrder(order, firstId);
+      state.localSelectedCt = null;
+
+      state.round = {
+        game: 'catte',
+        phase: 'playing',
+        trickNum: 1,
+        order,
+        trickOrder,
+        playedInTrick: 0,
+        players,
+        pot,
+        turnIdx: firstId,
+        leadSuit: null,
+        highestCard: null,
+        highestOwner: null,
+        chungOwnerId: null,
+        winners: [],
+        banner: `Cát Tê Ván #${state.handNumber} • Vòng 1/6 (Tranh Tùng) • ${state.seats[firstId].name} đánh trước!`
+      };
+
+      // Check Thắng Trắng (Tứ Quý / 6 lá cùng chất / 6 lá < 6)
+      for (const id of order) {
+        const iw = R.CatTeRules.checkInstantWin(players[id].cards);
+        if (iw) {
+          this.finishInstantWin(id, iw);
+          return;
+        }
+      }
+
+      state.animBusy = true;
+      renderAll();
+      if (prevOrder) FX.collectCards(prevOrder);
+      const dealStart = prevOrder ? 550 : 100;
+      order.forEach(id => FX.betChip(id, state.baseBet));
+      schedule(() => FX.dealCards(order, 3), dealStart);
+      schedule(() => {
+        state.animBusy = false;
+        this.checkBotTurn();
+      }, dealStart + 950);
+    },
+
+    toggleSelectCard(cardId) {
+      const rd = state.round;
+      if (!rd || rd.game !== 'catte' || rd.phase !== 'playing') return;
+      state.localSelectedCt = (state.localSelectedCt === cardId) ? null : cardId;
+      SFX.card();
+      renderAll(false);
+    },
+
+    playSelectedLocal(forceFold = false) {
+      const rd = state.round, sid = mySeatId();
+      if (!rd || rd.game !== 'catte' || rd.phase !== 'playing' || rd.turnIdx !== sid) return;
+      const p = rd.players[sid];
+      if (!p || p.deadTung) return;
+      const cardId = state.localSelectedCt;
+      if (!cardId) { showToast('Hãy chạm chọn 1 lá bài trước!'); SFX.error(); return; }
+      const card = (p.cards || []).find(c => c && c.id === cardId);
+      if (!card) return;
+
+      const isLeading = !rd.highestCard;
+      if (isLeading && forceFold) {
+        showToast('Bạn đang đánh đầu vòng — phải đánh lá bài mở!');
+        SFX.error();
+        return;
+      }
+      if (!isLeading && !forceFold && !R.CatTeRules.canBeatTrick(card, rd.highestCard)) {
+        showToast(`Lá ${R.cardLabel(card)} không bắt được ${R.cardLabel(rd.highestCard)} — hãy chọn lá cùng chất lớn hơn hoặc bấm Úp Bài!`);
+        SFX.error();
+        return;
+      }
+
+      state.localSelectedCt = null;
+      if (isGuest()) {
+        Net.sendToHost({ type: 'CATTE_PLAY', cardId, forceFold: !!forceFold });
+      } else {
+        this.executePlay(sid, cardId, !!forceFold);
+      }
+    },
+
+    executePlay(seatId, cardId, forceFold = false) {
+      if (isGuest() || state.animBusy) return;
+      const rd = state.round;
+      if (!rd || rd.game !== 'catte' || rd.phase !== 'playing' || rd.turnIdx !== seatId) return;
+      const p = rd.players[seatId];
+      if (!p || p.deadTung) return;
+      const cardIdx = p.cards.findIndex(c => c.id === cardId);
+      if (cardIdx === -1) return;
+
+      const card = p.cards[cardIdx];
+      const isLeading = !rd.highestCard;
+      const canBeat = isLeading || (!forceFold && R.CatTeRules.canBeatTrick(card, rd.highestCard));
+
+      state.animBusy = true;
+      p.cards.splice(cardIdx, 1);
+      p.trickCard = card;
+      p.trickFaceUp = canBeat;
+      rd.playedInTrick++;
+
+      if (canBeat) {
+        if (isLeading) rd.leadSuit = card.suit;
+        rd.highestCard = card;
+        rd.highestOwner = seatId;
+        p.tag = rd.trickNum === 5
+          ? (isLeading ? `⚡ CHƯNG ${R.cardLabel(card)}` : `⚡ BẮT CHƯNG ${R.cardLabel(card)}`)
+          : (isLeading ? `MỞ ${R.cardLabel(card)}` : `BẮT ${R.cardLabel(card)}`);
+        p.tagClass = 'tag-raise';
+        SFX.card();
+        FX.playCards(seatId, 1);
+      } else {
+        p.tag = 'ÚP BÀI (THIỆP)';
+        p.tagClass = 'tag-fold';
+        SFX.fold();
+        FX.foldCard(seatId);
+      }
+
+      renderAll();
+
+      schedule(() => {
+        state.animBusy = false;
+        if (!state.round || state.round !== rd || rd.phase !== 'playing') return;
+        if (rd.playedInTrick >= rd.trickOrder.length) {
+          this.resolveTrick();
+        } else {
+          rd.turnIdx = rd.trickOrder[rd.playedInTrick];
+          rd.banner = `Vòng ${rd.trickNum}/6 • Đang cao nhất: ${R.cardLabel(rd.highestCard)} (${state.seats[rd.highestOwner].name}) • Lượt ${state.seats[rd.turnIdx].name}`;
+          renderAll();
+          this.checkBotTurn();
+        }
+      }, 850);
+    },
+
+    resolveTrick() {
+      const rd = state.round;
+      if (!rd || rd.game !== 'catte') return;
+      const winId = rd.highestOwner;
+      const winName = state.seats[winId]?.name || 'Người chơi';
+
+      if (rd.trickNum <= 4) {
+        rd.players[winId].tungs++;
+        rd.players[winId].tag = `★ THẮNG VÒNG ${rd.trickNum} (${rd.players[winId].tungs} Tùng)`;
+        rd.players[winId].tagClass = 'tag-win';
+        rd.banner = `★ ${winName} thắng Vòng ${rd.trickNum} (${R.cardLabel(rd.highestCard)}) — Được ${rd.players[winId].tungs} Tùng!`;
+        SFX.chip();
+        renderAll();
+
+        schedule(() => {
+          if (!state.round || state.round !== rd) return;
+          // Clear trick table
+          rd.order.forEach(id => {
+            rd.players[id].trickCard = null;
+            rd.players[id].trickFaceUp = false;
+          });
+          rd.highestCard = null;
+          rd.highestOwner = null;
+          rd.leadSuit = null;
+          rd.playedInTrick = 0;
+
+          if (rd.trickNum < 4) {
+            rd.trickNum++;
+            rd.trickOrder = this._rotateOrder(rd.order, winId);
+            rd.turnIdx = winId;
+            rd.order.forEach(id => {
+              const t = rd.players[id].tungs;
+              rd.players[id].tag = `${t} Tùng`;
+              rd.players[id].tagClass = t > 0 ? 'tag-call' : 'tag-info';
+            });
+            rd.banner = `Vòng ${rd.trickNum}/6 (Tranh Tùng) • ${winName} đánh trước!`;
+            renderAll();
+            this.checkBotTurn();
+            return;
+          }
+
+          // After Round 4: Luật Tùng!
+          const deadNames = [];
+          rd.order.forEach(id => {
+            if (rd.players[id].tungs === 0) {
+              rd.players[id].deadTung = true;
+              rd.players[id].tag = '☠️ CHẾT TÙNG';
+              rd.players[id].tagClass = 'tag-fold';
+              deadNames.push(state.seats[id].name);
+            } else {
+              rd.players[id].tag = `★ ${rd.players[id].tungs} Tùng (Vào Chưng)`;
+              rd.players[id].tagClass = 'tag-call';
+            }
+          });
+          if (deadNames.length) {
+            const msg = `☠️ Chết Tùng (loại): ${deadNames.join(', ')}`;
+            showToast(msg); Net.broadcastToast(msg);
+          }
+
+          const survivors = rd.order.filter(id => !rd.players[id].deadTung);
+          if (survivors.length === 1) {
+            this.finishWin(survivors[0], `🏆 ${state.seats[survivors[0]].name} THẮNG TÙNG (toàn bộ đối thủ Chết Tùng)!`);
+            return;
+          }
+
+          // Start Vòng 5: Chưng bài!
+          rd.trickNum = 5;
+          rd.chungOwnerId = winId;
+          rd.trickOrder = this._rotateOrder(survivors, winId);
+          rd.turnIdx = winId;
+          rd.banner = `⚡ VÒNG 5 (CHƯNG BÀI) • ${winName} chọn 1 trong 2 lá để Chưng!`;
+          renderAll();
+          this.checkBotTurn();
+        }, 1350);
+        return;
+      }
+
+      // End of Vòng 5 (Chưng): winner leads Vòng 6 (Lật bài cuối)!
+      if (rd.trickNum === 5) {
+        rd.players[winId].tag = `⚡ THẮNG CHƯNG!`;
+        rd.players[winId].tagClass = 'tag-win';
+        rd.banner = `⚡ ${winName} thắng Vòng Chưng (${R.cardLabel(rd.highestCard)}) → Mở bài cuối Vòng 6!`;
+        SFX.chip();
+        renderAll();
+
+        schedule(() => {
+          if (!state.round || state.round !== rd) return;
+          this.resolveRound6(winId);
+        }, 1450);
+      }
+    },
+
+    resolveRound6(v5Winner) {
+      const rd = state.round;
+      if (!rd || rd.game !== 'catte') return;
+      rd.trickNum = 6;
+      const survivors = this._rotateOrder(rd.order.filter(id => !rd.players[id].deadTung), v5Winner);
+      const leadCard = rd.players[v5Winner].cards[0];
+      rd.leadSuit = leadCard ? leadCard.suit : null;
+      let bestCard = leadCard;
+      let bestOwner = v5Winner;
+
+      survivors.forEach(id => {
+        const p = rd.players[id];
+        const c = p.cards[0];
+        p.trickCard = c;
+        p.trickFaceUp = true;
+        if (c && bestCard && id !== v5Winner && c.suit === rd.leadSuit && c.rank > bestCard.rank) {
+          bestCard = c;
+          bestOwner = id;
+        }
+      });
+
+      rd.highestCard = bestCard;
+      rd.highestOwner = bestOwner;
+      this.finishWin(
+        bestOwner,
+        `🏆 VÒNG 6: ${state.seats[v5Winner].name} mở ${R.cardLabel(leadCard)} • ${state.seats[bestOwner].name} thắng bằng ${R.cardLabel(bestCard)}!`
+      );
+    },
+
+    finishInstantWin(winnerId, iw) {
+      const rd = state.round;
+      rd.phase = 'showdown';
+      rd.turnIdx = -1;
+      rd.winners = [winnerId];
+      this.lastWinnerId = winnerId;
+      let extraGain = 0;
+      rd.order.forEach(id => {
+        if (id === winnerId) return;
+        const pay = Math.min(state.seats[id].chips, (iw.mult - 1) * state.baseBet);
+        state.seats[id].chips -= pay;
+        extraGain += pay;
+        rd.players[id].tag = `Thua trắng -${fmtChips(pay + state.baseBet)}`;
+        rd.players[id].tagClass = 'tag-fold';
+      });
+      const totalWon = rd.pot + extraGain;
+      state.seats[winnerId].chips += totalWon;
+      rd.players[winnerId].tag = `✨ ${iw.label} +${fmtChips(totalWon)}`;
+      rd.players[winnerId].tagClass = 'tag-win';
+      rd.banner = `✨ ${state.seats[winnerId].name} ${iw.label} (+${fmtChips(totalWon)} chip)!`;
+      pushLog(`Cát Tê Ván #${state.handNumber}: ${rd.banner}`);
+      resetHumanReady();
+      SFX.win(); savePersisted(); renderAll();
+      FX.awardWin(winnerId, totalWon);
+    },
+
+    finishWin(winnerId, bannerText) {
+      const rd = state.round;
+      rd.phase = 'showdown';
+      rd.turnIdx = -1;
+      rd.winners = [winnerId];
+      this.lastWinnerId = winnerId;
+      const totalWon = rd.pot;
+      state.seats[winnerId].chips += totalWon;
+      rd.order.forEach(id => {
+        const p = rd.players[id];
+        if (id === winnerId) {
+          p.tag = `🏆 THẮNG +${fmtChips(totalWon)}`;
+          p.tagClass = 'tag-win';
+        } else if (!p.deadTung) {
+          p.tag = p.trickCard ? `Lá cuối ${R.cardLabel(p.trickCard)}` : 'Thua ván';
+          p.tagClass = 'tag-fold';
+        }
+      });
+      rd.banner = `${bannerText} (+${fmtChips(totalWon)} chip)`;
+      pushLog(`Cát Tê Ván #${state.handNumber}: ${rd.banner}`);
+      resetHumanReady();
+      SFX.win(); savePersisted(); renderAll();
+      FX.awardWin(winnerId, totalWon);
+    },
+
+    checkBotTurn() {
+      if (isGuest() || state.animBusy) return;
+      const rd = state.round;
+      if (!rd || rd.game !== 'catte' || rd.phase !== 'playing') return;
+      const seat = state.seats[rd.turnIdx];
+      if (!seat || !seat.isBot) return;
+      const p = rd.players[seat.id];
+      if (!p || !p.cards.length || p.deadTung) return;
+
+      schedule(() => {
+        if (!state.round || state.round !== rd || rd.phase !== 'playing' || rd.turnIdx !== seat.id) return;
+        const hand = p.cards.slice();
+        if (!rd.highestCard) {
+          // Leading a trick
+          hand.sort((a, b) => a.rank - b.rank);
+          let pick;
+          if (rd.trickNum === 5) {
+            // Chưng: lead stronger card
+            pick = hand[hand.length - 1];
+          } else if (p.tungs === 0) {
+            // Need Tùng: lead strongest card
+            pick = hand[hand.length - 1];
+          } else {
+            // Already have Tùng: play medium-low card to save A/K for Vòng 5–6
+            pick = hand[Math.floor(hand.length / 2)];
+          }
+          this.executePlay(seat.id, pick.id, false);
+        } else {
+          // Following a trick: try to beat with lowest winning card, else fold weakest card
+          const beats = R.CatTeRules.findBeatCards(hand, rd.highestCard);
+          if (beats.length > 0) {
+            this.executePlay(seat.id, beats[0].id, false);
+          } else {
+            hand.sort((a, b) => a.rank - b.rank);
+            this.executePlay(seat.id, hand[0].id, true);
+          }
+        }
+      }, 950 + Math.random() * 450);
+    }
+  };
+
+  // =========================================================================
   // RENDERING (WITH 6-SEAT PERSPECTIVE ROTATION FOR GUESTS)
   // =========================================================================
   function renderSeats() {
@@ -1853,12 +2276,13 @@
       const p = rd && rd.players ? rd.players[seatId] : null;
       const isTurn = rd && rd.turnIdx === seatId;
       const isWinner = rd && rd.winners && rd.winners.includes(seatId);
-      const isFolded = p && p.folded;
+      const isFolded = (p && p.folded) || (p && p.deadTung);
       const isSpectating = seat.active && rd && !p;
 
       let badgeText = '';
       if (state.game === 'lieng' && state.dealerIdx === seatId && seat.active) badgeText = 'D';
       if (state.game === 'bacay' && state.chuongIdx === seatId && seat.active) badgeText = 'C';
+      if (state.game === 'catte' && rd && rd.chungOwnerId === seatId && seat.active) badgeText = '★';
 
       let cardsHTML = '';
       if (p && seat.active) {
@@ -1871,6 +2295,14 @@
         } else if (isClimbingGame(state.game) && !isHero) {
           const cnt = p.cardCount !== undefined ? p.cardCount : (p.cards ? p.cards.length : 0);
           cardsHTML = Array.from({ length: Math.min(3, cnt) }).map(() => renderCardHTML(null, { mini: true, faceDown: true })).join('') + `<span class="card-count-badge tabular">${cnt} lá</span>`;
+        } else if (state.game === 'catte') {
+          const hasTrick = p.trickCard || p.hasTrickCard;
+          const cnt = p.cardCount !== undefined ? p.cardCount : (p.cards ? p.cards.length : 0);
+          if (hasTrick) {
+            cardsHTML = renderCardHTML(p.trickCard, { mini: !isHero, faceDown: !p.trickFaceUp || !p.trickCard });
+          } else if (!isHero && !p.deadTung && cnt > 0) {
+            cardsHTML = renderCardHTML(null, { mini: true, faceDown: true }) + `<span class="card-count-badge tabular">${cnt} lá</span>`;
+          }
         } else if (state.game === 'maubinh' && !isHero) {
           if (rd.phase === 'comparing' || rd.phase === 'showdown') {
             cardsHTML = ''; // Full 3-Chi cards are displayed prominently in the center showdown arena!
@@ -1966,6 +2398,13 @@
       potEl.style.display = 'inline-flex';
       document.getElementById('potValue').textContent = fmtChips(rd.pot);
       centerCards.innerHTML = '';
+    } else if (state.game === 'catte') {
+      potEl.style.display = 'inline-flex';
+      document.getElementById('potValue').textContent = fmtChips(rd.pot);
+      const roundTag = `<span class="seat-status-tag tag-info" style="margin-right:8px;">VÒNG ${rd.trickNum || 1}/6${rd.trickNum === 5 ? ' • CHƯNG' : rd.trickNum === 6 ? ' • LẬT CUỐI' : ''}</span>`;
+      centerCards.innerHTML = rd.highestCard
+        ? `${roundTag}${renderCardHTML(rd.highestCard)}`
+        : `${roundTag}<span style="font-size:12px;color:rgba(255,255,255,0.65);font-weight:700;">Mở vòng mới — Đánh 1 lá bất kỳ</span>`;
     } else if (isClimbingGame(state.game)) {
       potEl.style.display = 'none';
       centerCards.innerHTML = rd.tableCombo
@@ -2063,6 +2502,16 @@
     const rd = state.round;
     const me = mySeatId();
     if (!rd || !rd.players[me]) { tray.innerHTML = ''; return; }
+
+    if (state.game === 'catte' && rd.phase === 'playing') {
+      const myP = rd.players[me];
+      if (!myP || myP.deadTung) { tray.innerHTML = ''; return; }
+      const cards = (myP.cards || []).filter(Boolean);
+      tray.innerHTML = `<div class="hero-cards-fan">${cards.map(c => renderCardHTML(c, {
+        hero: true, playable: true, selected: state.localSelectedCt === c.id, extraClass: 'tl-card', dataAttr: `data-ct-card="${c.id}"`
+      })).join('')}</div>`;
+      return;
+    }
 
     if (isClimbingGame(state.game) && rd.phase === 'playing') {
       let cards = (rd.players[me].cards || []).filter(Boolean).slice();
@@ -2288,6 +2737,46 @@
       return;
     }
 
+    if (state.game === 'catte') {
+      const heroP = rd.players[me];
+      const isHeroTurn = rd.turnIdx === me;
+      const isLeading = !rd.highestCard;
+      const cards = (heroP?.cards || []).filter(Boolean);
+      const selCard = cards.find(c => c.id === state.localSelectedCt) || null;
+      const canBeatSel = selCard && (isLeading || R.CatTeRules.canBeatTrick(selCard, rd.highestCard));
+
+      if (!heroP || heroP.deadTung) {
+        leftEl.innerHTML = `
+          <div class="hero-hand-summary">
+            <span class="hero-strength-label">${heroP && heroP.deadTung ? '☠️ Bạn đã Chết Tùng (0 Tùng sau 4 vòng)' : 'Đang theo dõi bàn Cát Tê'}</span>
+            <span class="hero-hint-sub">Chờ những người còn lại hoàn tất Vòng Chưng &amp; Vòng 6</span>
+          </div>`;
+        ctrlEl.innerHTML = `<span class="hero-hint-sub">Đang xem...</span>`;
+        return;
+      }
+
+      const turnHint = isHeroTurn
+        ? (isLeading
+          ? (rd.trickNum === 5 ? 'Vòng 5 (Chưng): Chọn 1 trong 2 lá để Chưng!' : `Vòng ${rd.trickNum}/6: Chọn 1 lá bất kỳ để mở vòng!`)
+          : `Vòng ${rd.trickNum}/6: Chọn lá cùng chất ${R.SUIT_SYMBOL[rd.leadSuit]} lớn hơn ${R.cardLabel(rd.highestCard)} để Bắt, hoặc chọn lá bất kỳ để Úp!`)
+        : `Đang chờ ${state.seats[rd.turnIdx]?.name || '...'} • Bạn có ${heroP.tungs} Tùng`;
+
+      leftEl.innerHTML = `
+        <div class="hero-hand-summary">
+          <span class="hero-strength-label">${selCard ? `Đang chọn: ${R.cardLabel(selCard)}` : `Cát Tê • Vòng ${rd.trickNum}/6 • ${heroP.tungs} Tùng`}</span>
+          <span class="hero-hint-sub">${turnHint}</span>
+        </div>`;
+
+      const playLabel = isLeading
+        ? (rd.trickNum === 5 ? '⚡ Chưng Bài' : 'Đánh Mở Vòng')
+        : (rd.trickNum === 5 ? '⚡ Bắt Chưng' : 'Đánh Bắt Bài');
+
+      ctrlEl.innerHTML = `
+        ${!isLeading ? `<button class="btn btn-fold" id="btnCatTeFold" ${!isHeroTurn || !selCard ? 'disabled' : ''}>Úp Bài (Thiệp)</button>` : ''}
+        <button class="btn btn-primary" id="btnCatTePlay" ${!isHeroTurn || !canBeatSel ? 'disabled' : ''}>${playLabel}</button>`;
+      return;
+    }
+
     if (isClimbingGame(state.game)) {
       const isHeroTurn = rd.turnIdx === me;
       const rules = climbingRules(state.game);
@@ -2391,7 +2880,8 @@
       maubinh: 'tag-blue',
       tienlen: '',
       tienlenbac: 'tag-red',
-      samloc: 'tag-gold'
+      samloc: 'tag-gold',
+      catte: 'tag-blue'
     };
 
     const gamesToShow = state.lobbyFilter === 'all'
@@ -2737,6 +3227,10 @@
         if (state.round && state.round.players && state.round.players[seatId]) {
           if (state.game === 'lieng' && state.round.turnIdx === seatId) LiengEngine.act(seatId, 'fold');
           else if (isClimbingGame(state.game) && state.round.turnIdx === seatId) TienLenEngine.passTurn(seatId);
+          else if (state.game === 'catte' && state.round.phase === 'playing' && state.round.turnIdx === seatId) {
+            const c0 = state.round.players[seatId].cards?.[0];
+            if (c0) CatTeEngine.executePlay(seatId, c0.id, !!state.round.highestCard);
+          }
           else if (state.game === 'maubinh' && state.round.phase === 'arranging' && !state.round.players[seatId].ready) {
             const p = state.round.players[seatId];
             if (!MauBinhEngine.isArrangementValid(p).ok) {
@@ -2766,6 +3260,7 @@
         else if (msg.type === 'TL_PLAY') TienLenEngine.handleRemotePlay(seatId, msg.cardIds);
         else if (msg.type === 'TL_PASS') TienLenEngine.passTurn(seatId);
         else if (msg.type === 'SAM_BAO') TienLenEngine.declareBaoSam(seatId);
+        else if (msg.type === 'CATTE_PLAY') CatTeEngine.executePlay(seatId, msg.cardId, !!msg.forceFold);
         else if (msg.type === 'EMOJI' && msg.emoji) {
           FX.popEmoji(seatId, String(msg.emoji).slice(0, 4));
           Net.broadcastEmoji(seatId, String(msg.emoji).slice(0, 4));
@@ -3012,6 +3507,8 @@
         renderHeroTray();
         return;
       }
+      const ct = e.target.closest('[data-ct-card]');
+      if (ct) { CatTeEngine.toggleSelectCard(ct.dataset.ctCard); return; }
       const tl = e.target.closest('[data-tl-card]');
       if (tl) { TienLenEngine.toggleSelectCard(tl.dataset.tlCard); return; }
       if (mbSuppressClick) return;
@@ -3076,6 +3573,8 @@
       else if (t.id === 'btnTlHint') TienLenEngine.hintLocal();
       else if (t.id === 'btnTlPass') TienLenEngine.passTurn(me);
       else if (t.id === 'btnTlPlay') TienLenEngine.playSelectedLocal();
+      else if (t.id === 'btnCatTePlay') CatTeEngine.playSelectedLocal(false);
+      else if (t.id === 'btnCatTeFold') CatTeEngine.playSelectedLocal(true);
     });
 
     // WPT-02 / N8-04: Game Log & Hand History
