@@ -330,11 +330,14 @@ html, body {
 }
 
 .chip-dot {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ffe094 0%, #d49a2a 65%, #8a5e10 100%);
-  border: 2px dashed #fff5d6;
+  position: relative;
+  background:
+    radial-gradient(circle, #fff8e7 0 42%, #c9922c 43% 49%, transparent 50%),
+    repeating-conic-gradient(#d42b38 0 18deg, #f8fafc 18deg 30deg, #d42b38 30deg 60deg);
+  box-shadow: 0 2.5px 0 #6e1017, 0 4px 10px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.45);
   flex-shrink: 0;
 }
 
@@ -529,12 +532,15 @@ html, body {
 }
 
 .seat-chips .mini-chip {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: var(--gold);
-  border: 1px dashed #fff5d6;
+  background:
+    radial-gradient(circle, #fff7df 0 40%, #b57d18 41% 49%, transparent 50%),
+    repeating-conic-gradient(#d99b26 0 20deg, #fffdf5 20deg 30deg, #d99b26 30deg 60deg);
+  box-shadow: 0 1.5px 0 #6b4706, 0 2px 4px rgba(0, 0, 0, 0.5);
   display: inline-block;
+  flex-shrink: 0;
 }
 
 /* Action / Status Tag Pill above/below seat */
@@ -1415,16 +1421,20 @@ body.deck-2color .card.suit-D {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff0bd 0%, #e5b85c 52%, #9c6b14 100%);
-  border: 3px dashed #fff9e6;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), 0 0 14px rgba(229, 184, 92, 0.55);
+  background:
+    radial-gradient(circle, #fffbf0 0 44%, #c48a1f 45% 51%, transparent 52%),
+    repeating-conic-gradient(#c92632 0 18deg, #f8fafc 18deg 30deg, #c92632 30deg 60deg);
+  box-shadow:
+    0 3px 0 #6b0f16,
+    0 7px 16px rgba(0, 0, 0, 0.65),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.55);
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
-  color: #211605;
+  color: #8a1620;
   will-change: transform, opacity;
 }
 
@@ -2444,8 +2454,8 @@ select:focus-visible {
 
 .chip-tower {
   position: relative;
-  width: 18px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: inline-block;
   flex-shrink: 0;
 }
@@ -2453,17 +2463,42 @@ select:focus-visible {
 .chip-disc {
   position: absolute;
   left: 0;
-  width: 18px;
-  height: 9px;
+  width: 24px;
+  height: 12px;
   border-radius: 50%;
-  border: 1.5px dashed rgba(255, 248, 220, 0.9);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.45);
 }
 
-.chip-disc.c-gold { background: linear-gradient(180deg, #f5ce69 0%, #b87e14 100%); }
-.chip-disc.c-red { background: linear-gradient(180deg, #ef5350 0%, #a5181c 100%); }
-.chip-disc.c-blue { background: linear-gradient(180deg, #42a5f5 0%, #1559b5 100%); }
-.chip-disc.c-green { background: linear-gradient(180deg, #2ecc71 0%, #147a3f 100%); }
+.chip-disc.c-green {
+  background:
+    radial-gradient(ellipse at 50% 48%, #f8fffb 0 42%, #136e3b 43% 50%, transparent 51%),
+    repeating-conic-gradient(#1ba85b 0 20deg, #f1f5f9 20deg 30deg, #1ba85b 30deg 60deg);
+  box-shadow: 0 2.6px 0 #0d542d, 0 3.5px 5px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+.chip-disc.c-red {
+  background:
+    radial-gradient(ellipse at 50% 48%, #fff8f8 0 42%, #8e151e 43% 50%, transparent 51%),
+    repeating-conic-gradient(#db2b39 0 20deg, #f8fafc 20deg 30deg, #db2b39 30deg 60deg);
+  box-shadow: 0 2.6px 0 #6e0f17, 0 3.5px 5px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+.chip-disc.c-blue {
+  background:
+    radial-gradient(ellipse at 50% 48%, #f5faff 0 42%, #12488c 43% 50%, transparent 51%),
+    repeating-conic-gradient(#1d7be5 0 20deg, #fff5d6 20deg 30deg, #1d7be5 30deg 60deg);
+  box-shadow: 0 2.6px 0 #0b346b, 0 3.5px 5px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+.chip-disc.c-gold {
+  background:
+    radial-gradient(ellipse at 50% 48%, #fffdf2 0 42%, #9a6910 43% 50%, transparent 51%),
+    repeating-conic-gradient(#e5b342 0 20deg, #272014 20deg 30deg, #e5b342 30deg 60deg);
+  box-shadow: 0 2.6px 0 #704b08, 0 3.5px 5px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+}
+.chip-disc.c-vip {
+  background:
+    radial-gradient(ellipse at 50% 48%, #ffe59c 0 42%, #8a6212 43% 50%, transparent 51%),
+    repeating-conic-gradient(#1c2230 0 20deg, #e5b85c 20deg 30deg, #1c2230 30deg 60deg);
+  box-shadow: 0 2.6px 0 #090c12, 0 3.5px 6px rgba(0, 0, 0, 0.75), inset 0 1px 1px rgba(255, 232, 168, 0.45);
+}
 
 /* Liêng Round-Thousand Raise Input */
 .raise-num-wrap {
