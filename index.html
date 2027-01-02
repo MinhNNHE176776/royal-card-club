@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROYAL CLUB — X-Poker Style • Liêng • 3 Cây • Mậu Binh • Tiến Lên • Sâm Lốc</title>
   <meta name="description" content="Sảnh bài chuẩn X-Poker UI/UX: Liêng, 3 Cây, Mậu Binh, Tiến Lên Miền Nam, Tiến Lên Miền Bắc, Sâm Lốc. Mỗi bộ môn có sẵn 2 bàn online, Host cấp chip tự do." />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <!-- =====================================================================
@@ -17,7 +17,7 @@
         <div class="brand-mark">♠</div>
         <div class="brand-title">
           <h1>ROYAL CLUB</h1>
-          <span class="brand-sub">CLB ID: 88888 • 6 Bộ Môn Chính Thống</span>
+          <span class="brand-sub">CLB ID: 88888 • 7 Bộ Môn Chính Thống</span>
         </div>
       </div>
 
@@ -32,13 +32,14 @@
 
     <!-- X-Poker Horizontal Game Filter Strip -->
     <nav class="xp-filter-bar" id="lobbyFilterBar" aria-label="Lọc bộ môn">
-      <button class="xp-filter-pill active" data-filter="all">Tất Cả (12 Bàn)</button>
+      <button class="xp-filter-pill active" data-filter="all">Tất Cả (14 Bàn)</button>
       <button class="xp-filter-pill" data-filter="lieng">Liêng</button>
       <button class="xp-filter-pill" data-filter="bacay">3 Cây</button>
       <button class="xp-filter-pill" data-filter="maubinh">Mậu Binh</button>
       <button class="xp-filter-pill" data-filter="tienlen">TL Miền Nam</button>
       <button class="xp-filter-pill" data-filter="tienlenbac">TL Miền Bắc</button>
       <button class="xp-filter-pill" data-filter="samloc">Sâm Lốc</button>
+      <button class="xp-filter-pill" data-filter="catte">Cát Tê</button>
     </nav>
 
     <div class="lobby-content">
@@ -213,6 +214,15 @@
             <li><strong>Báo Sâm &amp; Ăn Trắng:</strong> Đầu ván bấm <strong>⚡ Báo Sâm</strong> để xin về nhất liền mạch (+20x mỗi nhà; nếu bị chặn sẽ <strong>Đền Sâm</strong> -20x × số nhà). Ăn trắng ngay với Sảnh Rồng 10 lá, Tứ Quý 2, Đồng Hoa 10 lá, 3 Sám Cô, 5 Đôi.</li>
           </ul>
         </div>
+        <div class="rules-section">
+          <h3>7. CÁT TÊ 6 LÁ MIỀN NAM (Bộ 52 lá • 6 lá/người • Tối đa 6 người)</h3>
+          <ul>
+            <li><strong>Thứ tự quân bài:</strong> 2 &lt; 3 &lt; ... &lt; 10 &lt; J &lt; Q &lt; K &lt; <strong>A</strong>. <strong>Thắng Trắng</strong> ngay với Tứ Quý, 6 lá cùng chất, hoặc 6 lá nhỏ hơn 6.</li>
+            <li><strong>Vòng 1–4 (Tranh Tùng):</strong> Người đi đầu đánh 1 lá; người sau đánh lá <strong>cùng chất lớn hơn</strong> để bắt bài, hoặc <strong>Úp bài (Thiệp)</strong>. Người giữ lá lớn nhất cùng chất thắng vòng và được <strong>1 Tùng</strong>.</li>
+            <li><strong>Luật Tùng:</strong> Ai không thắng vòng nào sau 4 vòng bị <strong>Chết Tùng</strong> (loại khỏi Vòng 5–6). Nếu chỉ 1 người còn sống sẽ thắng ngay.</li>
+            <li><strong>Vòng 5 (Chưng) &amp; Vòng 6 (Lật cuối):</strong> Người thắng Vòng 4 chọn 1 trong 2 lá để <strong>Chưng</strong>; người sống sót còn lại bắt Chưng (cùng chất lớn hơn) hoặc úp bài. Người thắng Vòng 5 mở lá cuối ở Vòng 6 — ai có lá lớn nhất cùng chất mở đầu sẽ <strong>Thắng Ván</strong> ăn toàn bộ Hũ!</li>
+          </ul>
+        </div>
       </div>
     </div>
   </div>
@@ -243,8 +253,8 @@
   <div class="toast-stack" id="toastStack"></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="rules.js?v=20"></script>
-  <script src="net.js?v=20"></script>
-  <script src="app.js?v=20"></script>
+  <script src="rules.js?v=21"></script>
+  <script src="net.js?v=21"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
