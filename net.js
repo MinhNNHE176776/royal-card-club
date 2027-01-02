@@ -40,8 +40,9 @@
         if (this.mode === 'guest' && this.hostConn && this.hostConn.open) {
           this.hostConn.send({ type: 'LEAVE' });
         } else if (this.mode === 'host') {
+          const snapshot = this.callbacks.getHandoverSnapshot ? this.callbacks.getHandoverSnapshot() : null;
           this.guestConns.forEach(g => {
-            try { if (g.conn && g.conn.open) g.conn.send({ type: 'HOST_LEAVING' }); } catch (_) {}
+            try { if (g.conn && g.conn.open) g.conn.send({ type: 'HANDOVER', snapshot }); } catch (_) {}
           });
           if (this.peer) this.peer.destroy();
         }
@@ -95,6 +96,7 @@
     _voluntaryDisconnect: false,
     _migrateTimer: null,
     _lastPlayerName: '',
+    _lastHandover: null,
 
     _clearMigrateTimer() {
       if (this._migrateTimer) {
@@ -106,14 +108,19 @@
     disconnect(silent = false, isMigration = false) {
       this._clearMigrateTimer();
       this._stopHeartbeat();
-      if (!isMigration) this._voluntaryDisconnect = true;
+      if (!isMigration) {
+        this._voluntaryDisconnect = true;
+        this._lastHandover = null;
+      }
 
       if (this.mode === 'host') {
-        // Notify all guests that relay is leaving so they migrate seamlessly instead of dissolving the room
+        const snapshot = !isMigration && this.callbacks.getHandoverSnapshot
+          ? this.callbacks.getHandoverSnapshot()
+          : null;
         this.guestConns.forEach(g => {
-          try { if (g.conn && g.conn.open) g.conn.send({ type: 'HOST_LEAVING' }); } catch (_) {}
+          try { if (g.conn && g.conn.open) g.conn.send({ type: 'HANDOVER', snapshot }); } catch (_) {}
         });
-      } else {
+      } else if (!isMigration) {
         this._sendLeaveBeacon();
       }
 
@@ -126,7 +133,7 @@
       this.peer = null;
       this.mode = 'offline';
       this.roomKey = null;
-      this.mySeatId = 0;
+      if (!isMigration) this.mySeatId = 0;
       this.statusText = 'Sảnh Chờ';
 
       const destroyDelay = oldMode === 'host' ? 40 : 80;
@@ -156,6 +163,8 @@
       const isMigrating = !!opts.isMigrating;
       const attempt = opts.attempt || 0;
       const carryChips = typeof opts.carryChips === 'number' ? opts.carryChips : null;
+      const preferredSeatId = typeof opts.preferredSeatId === 'number' ? opts.preferredSeatId : null;
+      const handover = opts.handover || null;
 
       this.disconnect(true, isMigrating);
       this._voluntaryDisconnect = false;
@@ -164,14 +173,14 @@
 
       if (!this.isAvailable()) {
         this.mode = 'offline';
-        this.mySeatId = 0;
+        this.mySeatId = preferredSeatId !== null ? preferredSeatId : 0;
         this.statusText = `Phòng ${roomKey} (Offline)`;
-        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, false, isMigrating, carryChips);
+        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, false, isMigrating, carryChips, handover, this.mySeatId);
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
         return;
       }
 
-      this.statusText = isMigrating ? `Đang giữ bàn...` : `Đang vào phòng...`;
+      this.statusText = `Online • ${roomKey}`;
       if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
 
       const targetPeerId = PEER_PREFIX + roomKey;
@@ -185,17 +194,18 @@
       peer.on('open', () => {
         if (this.peer !== peer) return;
         this.mode = 'host';
-        this.mySeatId = 0;
+        this.mySeatId = (isMigrating && preferredSeatId !== null) ? preferredSeatId : 0;
         this.statusText = `Online • ${roomKey}`;
         this._startHostHeartbeat();
-        if (this.callbacks.onHostReady) this.callbacks.onHostReady(roomKey, cleanName, true, isMigrating, carryChips);
+        if (this.callbacks.onHostReady) {
+          this.callbacks.onHostReady(roomKey, cleanName, true, isMigrating, carryChips, handover, this.mySeatId);
+        }
         if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
       });
 
       peer.on('connection', (conn) => {
         conn.on('open', () => {
           conn.on('data', (msg) => this._handleHostReceive(conn, msg));
-          // Monitor underlying WebRTC ICE connection state for instant disconnect detection
           if (conn.peerConnection) {
             conn.peerConnection.addEventListener('iceconnectionstatechange', () => {
               const st = conn.peerConnection && conn.peerConnection.iceConnectionState;
@@ -215,17 +225,17 @@
           fellBackToGuest = true;
           try { peer.destroy(); } catch (_) {}
           this.peer = null;
-          this._joinAsGuest(roomKey, cleanName, { isMigrating, attempt, carryChips });
+          this._joinAsGuest(roomKey, cleanName, { isMigrating, attempt, carryChips, preferredSeatId, handover });
           return;
         }
-        if (isMigrating && attempt < 4 && !this._voluntaryDisconnect) {
+        if (isMigrating && attempt < 5 && !this._voluntaryDisconnect) {
           try { peer.destroy(); } catch (_) {}
           this.peer = null;
           this._migrateTimer = setTimeout(() => {
             if (!this._voluntaryDisconnect) {
-              this.enterPublicRoom(roomKey, cleanName, { isMigrating: true, attempt: attempt + 1, carryChips });
+              this.enterPublicRoom(roomKey, cleanName, { isMigrating: true, attempt: attempt + 1, carryChips, preferredSeatId, handover });
             }
-          }, 850);
+          }, 700);
           return;
         }
         if (this.callbacks.onError) {
@@ -235,20 +245,22 @@
       });
     },
 
-    _triggerRoomMigration(roomKey, seatId, playerName) {
+    _triggerRoomMigration(roomKey, seatId, playerName, handover) {
       if (this._voluntaryDisconnect || !roomKey) return;
       const carryChips = this.callbacks.getLocalChips ? this.callbacks.getLocalChips() : null;
-      const staggerMs = Math.max(250, ((Math.max(1, seatId) - 1) * 450) + 320);
+      const staggerMs = Math.max(160, ((Math.max(1, seatId) - 1) * 300) + 180);
       this.disconnect(true, true);
       this.roomKey = roomKey;
-      this.statusText = 'Đang chuyển kết nối bàn...';
-      if (this.callbacks.onToast) {
-        this.callbacks.onToast('🔄 Một người chơi đã rời phòng — đang giữ bàn cho mọi người...');
-      }
-      if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
+      this.mySeatId = seatId;
       this._migrateTimer = setTimeout(() => {
         if (!this._voluntaryDisconnect) {
-          this.enterPublicRoom(roomKey, playerName, { isMigrating: true, attempt: 0, carryChips });
+          this.enterPublicRoom(roomKey, playerName, {
+            isMigrating: true,
+            attempt: 0,
+            carryChips,
+            preferredSeatId: seatId,
+            handover
+          });
         }
       }, staggerMs);
     },
@@ -257,10 +269,13 @@
       const isMigrating = !!opts.isMigrating;
       const attempt = opts.attempt || 0;
       const carryChips = typeof opts.carryChips === 'number' ? opts.carryChips : null;
+      const preferredSeatId = typeof opts.preferredSeatId === 'number' ? opts.preferredSeatId : null;
+      const handover = opts.handover || null;
 
       this.mode = 'guest';
       this.roomKey = roomKey;
-      this.statusText = isMigrating ? `Đang kết nối lại bàn...` : `Đang kết nối vào phòng...`;
+      if (preferredSeatId !== null) this.mySeatId = preferredSeatId;
+      this.statusText = isMigrating ? `Online • ${roomKey}` : `Đang kết nối vào phòng...`;
       if (this.callbacks.onStatusChange) this.callbacks.onStatusChange();
 
       const peer = new window.Peer(undefined, {
@@ -271,19 +286,24 @@
       let joined = false;
       let handledDrop = false;
 
-      const handleDrop = () => {
+      const handleDrop = (incomingSnapshot = null) => {
         if (handledDrop || this._voluntaryDisconnect || this.peer !== peer) return;
         handledDrop = true;
+        const snap = incomingSnapshot || this._lastHandover || handover || null;
         if (joined) {
-          // Was already inside the room and the relay left -> seamlessly migrate without dissolving room!
-          this._triggerRoomMigration(roomKey, this.mySeatId, playerName);
-        } else if (isMigrating && attempt < 4) {
-          // Old relay ID may still be releasing on broker -> retry claiming or joining
+          this._triggerRoomMigration(roomKey, this.mySeatId, playerName, snap);
+        } else if (isMigrating && attempt < 5) {
           this._migrateTimer = setTimeout(() => {
             if (!this._voluntaryDisconnect) {
-              this.enterPublicRoom(roomKey, playerName, { isMigrating: true, attempt: attempt + 1, carryChips });
+              this.enterPublicRoom(roomKey, playerName, {
+                isMigrating: true,
+                attempt: attempt + 1,
+                carryChips,
+                preferredSeatId,
+                handover: snap
+              });
             }
-          }, 800);
+          }, 650);
         } else {
           if (this.callbacks.onError) this.callbacks.onError('Không kết nối được tới phòng. Hãy thử vào lại!');
           this.disconnect();
@@ -300,11 +320,11 @@
           if (!conn.open) {
             handleDrop();
           }
-        }, isMigrating ? 3500 : 10000);
+        }, isMigrating ? 3000 : 10000);
 
         conn.on('open', () => {
           clearTimeout(timeout);
-          conn.send({ type: 'JOIN', name: playerName, chips: carryChips });
+          conn.send({ type: 'JOIN', name: playerName, chips: carryChips, preferredSeatId });
         });
 
         conn.on('data', (msg) => {
@@ -313,8 +333,9 @@
             try { conn.send({ type: 'PONG', t: msg.t }); } catch (_) {}
             return;
           }
-          if (msg.type === 'HOST_LEAVING') {
-            handleDrop();
+          if (msg.type === 'HANDOVER' || msg.type === 'HOST_LEAVING') {
+            if (msg.snapshot) this._lastHandover = msg.snapshot;
+            handleDrop(msg.snapshot || null);
             return;
           }
           if (msg.type === 'REJECT' || msg.type === 'KICKED') {
@@ -326,6 +347,7 @@
           }
           if (msg.type === 'WELCOME') {
             joined = true;
+            this._lastHandover = null;
             this.mySeatId = msg.seatId;
             this.statusText = `Ghế ${msg.seatId + 1} • ${roomKey}`;
             if (this.callbacks.onGuestJoined) this.callbacks.onGuestJoined(msg.seatId, roomKey, isMigrating);
@@ -358,7 +380,7 @@
 
       peer.on('error', (err) => {
         if (this.peer !== peer) return;
-        if (isMigrating && attempt < 4 && !this._voluntaryDisconnect) {
+        if (isMigrating && attempt < 5 && !this._voluntaryDisconnect) {
           handleDrop();
           return;
         }
@@ -382,7 +404,7 @@
 
       if (msg.type === 'JOIN') {
         if (!this.callbacks.onHostAssignSeat) return;
-        const seatId = this.callbacks.onHostAssignSeat(conn.peer, msg.name, msg.chips);
+        const seatId = this.callbacks.onHostAssignSeat(conn.peer, msg.name, msg.chips, msg.preferredSeatId);
         if (seatId === null || seatId === undefined) {
           conn.send({ type: 'REJECT', reason: 'Phòng này đã đủ người chơi!' });
           setTimeout(() => { try { conn.close(); } catch (_) {} }, 300);
