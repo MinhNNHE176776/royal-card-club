@@ -153,20 +153,72 @@
       }
     },
 
+    betPt(seatId) {
+      const l = this.layer();
+      if (!l) return this.centerPt();
+      const lRect = l.getBoundingClientRect();
+      const stackEl = document.querySelector(`[data-seat-bet="${seatId}"]`);
+      if (stackEl) {
+        const r = stackEl.getBoundingClientRect();
+        return { x: r.left - lRect.left + r.width / 2, y: r.top - lRect.top + r.height / 2 };
+      }
+      const s = this.seatPt(seatId);
+      const c = this.centerPt();
+      return { x: s.x + (c.x - s.x) * 0.34, y: s.y + (c.y - s.y) * 0.34 };
+    },
+
     betChip(seatId, amount) {
       const from = this.seatPt(seatId);
-      const to = this.centerPt();
+      const to = this.betPt(seatId);
       const chips = amount >= state.baseBet * 4 ? 4 : amount >= state.baseBet * 2 ? 3 : 2;
       for (let i = 0; i < chips; i++) {
-        this.flyEl('fx-chip', { x: from.x, y: from.y - i * 4 }, { x: to.x + (i - 1.5) * 9, y: to.y - 4 + i * 3 }, {
-          duration: 860,
+        this.flyEl('fx-chip', { x: from.x, y: from.y - i * 3 }, { x: to.x, y: to.y - i * 4 }, {
+          duration: 620,
           delay: i * 95,
           text: '★',
-          scaleFrom: 0.95,
+          scaleFrom: 0.9,
           scaleTo: 1
         });
       }
-      setTimeout(() => this.pulsePot(), 760);
+      setTimeout(() => {
+        const stackEl = document.querySelector(`[data-seat-bet="${seatId}"]`);
+        if (stackEl) {
+          stackEl.classList.remove('stack-bounce');
+          void stackEl.offsetWidth;
+          stackEl.classList.add('stack-bounce');
+        }
+        this.pulsePot();
+      }, 520);
+    },
+
+    collectAllChipsToWinner(seatIds, winnerId, amount) {
+      const c = this.centerPt();
+      const to = this.seatPt(winnerId);
+      // Phase 1: Gather chips from every seat's front stack into center Pot
+      (seatIds || []).forEach((sid, idx) => {
+        const from = this.betPt(sid);
+        for (let k = 0; k < 2; k++) {
+          this.flyEl('fx-chip', { x: from.x, y: from.y - k * 4 }, { x: c.x + (idx - 2) * 6, y: c.y }, {
+            duration: 500,
+            delay: idx * 45 + k * 55,
+            text: '★',
+            scaleFrom: 0.95,
+            scaleTo: 1
+          });
+        }
+      });
+      setTimeout(() => this.pulsePot(), 460);
+      // Phase 2: Sweep all gathered chips from Pot straight to Winner!
+      for (let i = 0; i < 7; i++) {
+        this.flyEl('fx-chip', { x: c.x + (i - 3) * 8, y: c.y }, to, {
+          duration: 820,
+          delay: 540 + i * 75,
+          text: '★',
+          scaleFrom: 1.05,
+          scaleTo: 0.92
+        });
+      }
+      if (amount) setTimeout(() => this.floatAmount(winnerId, amount), 980);
     },
 
     foldCard(seatId) {
@@ -759,7 +811,11 @@
       if (state.round.phase === 'showdown' && prevRound.phase !== 'showdown') {
         (state.round.winners || []).forEach(wid => {
           const delta = (state.seats[wid]?.chips || 0) - (prevChips[wid] || 0);
-          FX.awardWin(wid, delta > 0 ? delta : 0);
+          if (state.round.game === 'lieng') {
+            FX.collectAllChipsToWinner(state.round.order, wid, delta > 0 ? delta : 0);
+          } else {
+            FX.awardWin(wid, delta > 0 ? delta : 0);
+          }
         });
         SFX.win();
       }
@@ -879,10 +935,13 @@
         seat.chips -= paid; p.bet += paid; p.totalPut += paid; rd.pot += paid; p.acted = true;
         if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; }
         else { p.tag = toCall === 0 ? 'XEM' : `THEO ${fmtChips(paid)}`; p.tagClass = 'tag-call'; }
-        if (paid > 0) { FX.betChip(seatId, paid); FX.floatAmount(seatId, -paid); }
+        if (paid > 0) FX.betChip(seatId, paid);
         SFX.chip();
       } else if (action === 'raise') {
-        const targetBet = Math.max(rd.currentBet + rd.minRaise, Math.round(amount));
+        const maxPossible = seat.chips + p.bet;
+        let req = Math.round(amount);
+        if (req < maxPossible) req = Math.max(1000, Math.round(req / 1000) * 1000);
+        const targetBet = Math.min(maxPossible, Math.max(rd.currentBet + rd.minRaise, req));
         const paid = Math.min(seat.chips, Math.max(0, targetBet - p.bet));
         seat.chips -= paid; p.bet += paid; p.totalPut += paid; rd.pot += paid;
         if (p.bet > rd.currentBet) {
@@ -893,7 +952,7 @@
         p.acted = true;
         if (seat.chips === 0) { p.allIn = true; p.tag = 'ALL-IN'; p.tagClass = 'tag-allin'; }
         else { p.tag = `TỐ ${fmtChips(p.bet)}`; p.tagClass = 'tag-raise'; }
-        if (paid > 0) { FX.betChip(seatId, paid); FX.floatAmount(seatId, -paid); }
+        if (paid > 0) FX.betChip(seatId, paid);
         SFX.chip();
       }
 
@@ -925,7 +984,7 @@
       rd.banner = `${state.seats[winnerId].name} thắng ${fmtChips(rd.pot)} chip (đối thủ úp bài)!`;
       resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
-      FX.awardWin(winnerId, rd.pot);
+      FX.collectAllChipsToWinner(rd.order, winnerId, rd.pot);
     },
 
     showdown() {
@@ -948,7 +1007,7 @@
       rd.banner = `🏆 ${winNames} thắng ${fmtChips(rd.pot)} với ${R.LiengRules.evaluateHand(rd.players[bestIds[0]].cards).label}!`;
       resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
-      bestIds.forEach(id => FX.awardWin(id, share));
+      bestIds.forEach(id => FX.collectAllChipsToWinner(rd.order, id, share));
     },
 
     checkBotTurn() {
@@ -2326,9 +2385,18 @@
         }
       }
 
+      const renderChipStackHTML = (sid, amt) => {
+        const count = Math.min(6, Math.max(1, Math.ceil(amt / Math.max(1000, state.baseBet))));
+        const colors = ['c-gold', 'c-green', 'c-blue', 'c-red', 'c-gold', 'c-red'];
+        const discs = Array.from({ length: count }).map((_, i) =>
+          `<span class="chip-disc ${colors[i % colors.length]}" style="bottom:${i * 2.6}px;"></span>`
+        ).join('');
+        return `<div class="seat-chip-stack tabular" data-seat-bet="${sid}"><span class="chip-tower">${discs}</span><span>${fmtChips(amt)}</span></div>`;
+      };
+
       let betHTML = '';
-      if (p && state.game === 'lieng' && p.bet > 0) betHTML = `<div class="seat-bet-pill tabular"><span class="mini-chip"></span>${fmtChips(p.bet)}</div>`;
-      else if (p && state.game === 'bacay' && !p.isChuong && p.bet > 0) betHTML = `<div class="seat-bet-pill tabular"><span class="mini-chip"></span>${fmtChips(p.bet)}</div>`;
+      if (p && state.game === 'lieng' && p.bet > 0 && rd.phase !== 'showdown') betHTML = renderChipStackHTML(seatId, p.bet);
+      else if (p && state.game === 'bacay' && !p.isChuong && p.bet > 0) betHTML = renderChipStackHTML(seatId, p.bet);
 
       let tagHTML = '';
       if (!seat.active) tagHTML = `<div class="seat-status-tag">GHẾ TRỐNG</div>`;
@@ -2352,33 +2420,72 @@
       }
 
       const onlineDot = seat.isRemote ? `<span class="online-dot" title="Người chơi Online"></span>` : '';
-      // Place cards BELOW plate for Hero and Top-row seats so they NEVER clip off the top edge!
-      const isTopSeat = (maxCap === 4 && visualSlot === 2)
-        || (maxCap === 5 && (visualSlot === 2 || visualSlot === 3))
-        || (maxCap === 6 && visualSlot === 3);
+      const plateHTML = `
+        <div class="seat-card-plate" data-open-host="${seatId}" title="${isGuest() ? seat.name : `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}`}">
+          <div class="avatar-wrap">
+            <div class="avatar-circle" style="background:${seat.active ? seat.color : '#1e2532'}">${seat.active ? seat.avatar : '+'}</div>
+            ${badgeText ? `<div class="dealer-badge">${badgeText}</div>` : ''}
+          </div>
+          <div class="seat-info">
+            <div class="seat-name">${onlineDot}${seat.active ? seat.name : `Ghế ${seatId + 1} (Trống)`}</div>
+            <div class="seat-chips tabular">
+              <span class="mini-chip"></span>
+              <span>${seat.active ? fmtChips(seat.chips) : (isGuest() ? 'Trống' : 'Nhấn để ngồi')}</span>
+            </div>
+          </div>
+        </div>`;
+
+      const basePodCls = `seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}`;
+
+      // 6-seat horizontal non-overlapping layout (Liêng, 3 Cây, Cát Tê)
+      if (maxCap === 6) {
+        if (visualSlot === 1 || visualSlot === 2) {
+          html += `
+            <div class="${basePodCls} pod-side-left">
+              <div class="seat-main-col">${plateHTML}${tagHTML}</div>
+              ${(cardsHTML || betHTML) ? `<div class="seat-front-zone">${cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}${betHTML}</div>` : ''}
+            </div>`;
+        } else if (visualSlot === 4 || visualSlot === 5) {
+          html += `
+            <div class="${basePodCls} pod-side-right">
+              <div class="seat-main-col">${plateHTML}${tagHTML}</div>
+              ${(cardsHTML || betHTML) ? `<div class="seat-front-zone">${cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}${betHTML}</div>` : ''}
+            </div>`;
+        } else if (visualSlot === 3) {
+          html += `
+            <div class="${basePodCls} pod-top-row">
+              <div class="seat-inline-row">
+                <div class="seat-main-col">${plateHTML}${tagHTML}</div>
+                ${cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}
+              </div>
+              ${betHTML}
+            </div>`;
+        } else {
+          // Hero (visualSlot === 0): Chip stack in front (above), Plate + Hero Cards side-by-side!
+          html += `
+            <div class="${basePodCls} pod-hero-row">
+              ${betHTML}
+              <div class="seat-inline-row">
+                <div class="seat-main-col">${plateHTML}${tagHTML}</div>
+                ${cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}
+              </div>
+            </div>`;
+        }
+        continue;
+      }
+
+      // 4-seat and 5-seat tables
+      const isTopSeat = (maxCap === 4 && visualSlot === 2) || (maxCap === 5 && (visualSlot === 2 || visualSlot === 3));
       const cardsBelow = isHero || isTopSeat;
 
       html += `
-        <div class="seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}">
+        <div class="${basePodCls}">
           ${!cardsBelow && cardsHTML ? `<div class="seat-cards-row">${cardsHTML}</div>` : ''}
           ${betHTML}
-          <div class="seat-card-plate" data-open-host="${seatId}" title="${isGuest() ? seat.name : `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}`}">
-            <div class="avatar-wrap">
-              <div class="avatar-circle" style="background:${seat.active ? seat.color : '#1e2532'}">${seat.active ? seat.avatar : '+'}</div>
-              ${badgeText ? `<div class="dealer-badge">${badgeText}</div>` : ''}
-            </div>
-            <div class="seat-info">
-              <div class="seat-name">${onlineDot}${seat.active ? seat.name : `Ghế ${seatId + 1} (Trống)`}</div>
-              <div class="seat-chips tabular">
-                <span class="mini-chip"></span>
-                <span>${seat.active ? fmtChips(seat.chips) : (isGuest() ? 'Trống' : 'Nhấn để ngồi')}</span>
-              </div>
-            </div>
-          </div>
+          ${plateHTML}
           ${tagHTML}
           ${cardsBelow && cardsHTML ? `<div class="seat-cards-row" style="margin-top:2px;">${cardsHTML}</div>` : ''}
-        </div>
-      `;
+        </div>`;
     }
     container.innerHTML = html;
   }
@@ -2660,8 +2767,9 @@
 
       if (!isHeroTurn) { ctrlEl.innerHTML = `<span class="hero-hint-sub">Đang chờ đối thủ quyết định...</span>`; return; }
 
-      const curSlider = Math.max(minRaiseTo, Math.min(maxTotalBet, state.localRaiseAmount || minRaiseTo));
-      state.localRaiseAmount = curSlider;
+      const minRound = Math.min(maxTotalBet, Math.ceil(minRaiseTo / 1000) * 1000);
+      const curRaise = Math.max(minRound, Math.min(maxTotalBet, Math.round((state.localRaiseAmount || minRound) / 1000) * 1000));
+      state.localRaiseAmount = curRaise;
       ctrlEl.innerHTML = `
         <button class="btn btn-fold" id="btnLiengFold">Úp Bài</button>
         <button class="btn btn-call" id="btnLiengCall">${toCall === 0 ? 'Xem (Check)' : `Theo ${fmtChips(Math.min(mySeat.chips, toCall))}`}</button>
@@ -2669,15 +2777,17 @@
           <div class="bet-slider-box">
             <div class="quick-bets">
               <button class="qb-btn" data-qb="min">Min</button>
-              <button class="qb-btn" data-qb="third">⅓ Pot</button>
               <button class="qb-btn" data-qb="half">½ Pot</button>
-              <button class="qb-btn" data-qb="twothird">⅔ Pot</button>
               <button class="qb-btn" data-qb="pot">Pot</button>
               <button class="qb-btn" data-qb="allin">All-In</button>
             </div>
-            <input type="range" class="bet-range" id="liengSlider" min="${minRaiseTo}" max="${maxTotalBet}" step="${Math.max(100, Math.floor(state.baseBet / 2))}" value="${curSlider}" />
+            <div class="raise-num-wrap">
+              <button class="raise-step-btn" id="btnRaiseMinus" title="Giảm 1.000">−1K</button>
+              <input type="number" class="raise-num-input" id="liengRaiseInput" min="${minRound}" max="${maxTotalBet}" step="1000" value="${curRaise}" aria-label="Số tiền tố tròn nghìn" />
+              <button class="raise-step-btn" id="btnRaisePlus" title="Tăng 1.000">+1K</button>
+            </div>
           </div>
-          <button class="btn btn-raise" id="btnLiengRaise">Tố <span id="raiseValText" class="tabular">${fmtChips(curSlider)}</span></button>
+          <button class="btn btn-raise" id="btnLiengRaise">Tố <span id="raiseValText" class="tabular">${fmtChips(curRaise)}</span></button>
         ` : ''}`;
       return;
     }
@@ -3597,18 +3707,32 @@
         const toCall = Math.max(0, state.round.currentBet - state.round.players[me].bet);
         LiengEngine.act(me, toCall === 0 ? 'check' : 'call');
       } else if (t.id === 'btnLiengRaise') {
-        const sl = document.getElementById('liengSlider');
-        LiengEngine.act(me, 'raise', sl ? Number(sl.value) : state.localRaiseAmount);
+        const inp = document.getElementById('liengRaiseInput');
+        const rd = state.round, p = rd.players[me], maxBet = state.seats[me].chips + p.bet;
+        let raw = inp ? Number(inp.value) : state.localRaiseAmount;
+        if (!Number.isFinite(raw)) raw = state.localRaiseAmount;
+        const snapped = raw >= maxBet ? maxBet : Math.max(1000, Math.round(raw / 1000) * 1000);
+        LiengEngine.act(me, 'raise', snapped);
+      } else if (t.id === 'btnRaiseMinus' || t.id === 'btnRaisePlus') {
+        const rd = state.round, p = rd.players[me], maxBet = state.seats[me].chips + p.bet;
+        const minR = Math.min(maxBet, Math.ceil((rd.currentBet + rd.minRaise) / 1000) * 1000);
+        const inp = document.getElementById('liengRaiseInput');
+        const cur = inp ? Number(inp.value) || minR : state.localRaiseAmount;
+        const delta = t.id === 'btnRaisePlus' ? 1000 : -1000;
+        const next = Math.max(minR, Math.min(maxBet, Math.round((cur + delta) / 1000) * 1000));
+        state.localRaiseAmount = next;
+        if (inp) inp.value = next;
+        const lbl = document.getElementById('raiseValText'); if (lbl) lbl.textContent = fmtChips(next);
+        SFX.chip();
       } else if (t.dataset.qb) {
-        const rd = state.round, p = rd.players[me], maxBet = state.seats[me].chips + p.bet, minR = Math.min(maxBet, rd.currentBet + rd.minRaise);
+        const rd = state.round, p = rd.players[me], maxBet = state.seats[me].chips + p.bet;
+        const minR = Math.min(maxBet, Math.ceil((rd.currentBet + rd.minRaise) / 1000) * 1000);
         let val = minR;
-        if (t.dataset.qb === 'third') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round(rd.pot / 3)));
-        else if (t.dataset.qb === 'half') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round(rd.pot / 2)));
-        else if (t.dataset.qb === 'twothird') val = Math.max(minR, Math.min(maxBet, rd.currentBet + Math.round((rd.pot * 2) / 3)));
-        else if (t.dataset.qb === 'pot') val = Math.max(minR, Math.min(maxBet, rd.currentBet + rd.pot));
+        if (t.dataset.qb === 'half') val = Math.max(minR, Math.min(maxBet, Math.round((rd.currentBet + rd.pot / 2) / 1000) * 1000));
+        else if (t.dataset.qb === 'pot') val = Math.max(minR, Math.min(maxBet, Math.round((rd.currentBet + rd.pot) / 1000) * 1000));
         else if (t.dataset.qb === 'allin') val = maxBet;
         state.localRaiseAmount = val;
-        const sl = document.getElementById('liengSlider'); if (sl) sl.value = val;
+        const inp = document.getElementById('liengRaiseInput'); if (inp) inp.value = val;
         const lbl = document.getElementById('raiseValText'); if (lbl) lbl.textContent = fmtChips(val);
         SFX.chip();
       } else if (t.dataset.bcMult) BaCayEngine.setBet(me, Number(t.dataset.bcMult));
@@ -3672,10 +3796,24 @@
     });
 
     document.getElementById('dockControls').addEventListener('input', (e) => {
-      if (e.target.id === 'liengSlider') {
-        state.localRaiseAmount = Number(e.target.value);
+      if (e.target.id === 'liengRaiseInput') {
+        const val = Number(e.target.value) || 0;
+        state.localRaiseAmount = val;
         const lbl = document.getElementById('raiseValText');
-        if (lbl) lbl.textContent = fmtChips(state.localRaiseAmount);
+        if (lbl) lbl.textContent = fmtChips(val);
+      }
+    });
+    document.getElementById('dockControls').addEventListener('change', (e) => {
+      if (e.target.id === 'liengRaiseInput') {
+        const minV = Number(e.target.min) || 1000;
+        const maxV = Number(e.target.max) || minV;
+        let val = Number(e.target.value) || minV;
+        if (val < maxV) val = Math.max(minV, Math.round(val / 1000) * 1000);
+        else val = maxV;
+        e.target.value = val;
+        state.localRaiseAmount = val;
+        const lbl = document.getElementById('raiseValText');
+        if (lbl) lbl.textContent = fmtChips(val);
       }
     });
 
