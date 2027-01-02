@@ -241,9 +241,9 @@ html, body {
 /* Oval Felt Table */
 .casino-table {
   position: relative;
-  width: min(920px, 92vw);
-  height: min(460px, 60vh);
-  border-radius: 240px;
+  width: min(1020px, 90vw);
+  height: min(500px, 65vh);
+  border-radius: 250px;
   background: linear-gradient(180deg, #2a2521 0%, #171412 52%, #0e0c0b 100%);
   padding: 18px;
   box-shadow:
@@ -384,13 +384,13 @@ html, body {
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
-/* 6-Seat Coordinates relative to .casino-table */
-.seat-0 { bottom: -26px; left: 50%; transform: translateX(-50%); z-index: 26; }
-.seat-1 { bottom: 16%; left: -24px; }
-.seat-2 { top: 10%; left: -12px; }
-.seat-3 { top: -30px; left: 50%; transform: translateX(-50%); }
-.seat-4 { top: 10%; right: -12px; }
-.seat-5 { bottom: 16%; right: -24px; }
+/* 6-Seat Coordinates relative to .casino-table (Zero overlap on desktop!) */
+.seat-0 { bottom: -22px; left: 50%; transform: translateX(-50%); z-index: 26; }
+.seat-1 { bottom: 6%; left: -46px; }
+.seat-2 { top: 6%; left: -46px; }
+.seat-3 { top: -22px; left: 50%; transform: translateX(-50%); }
+.seat-4 { top: 6%; right: -46px; }
+.seat-5 { bottom: 6%; right: -46px; }
 
 /* 4-Seat Symmetric Coordinates (Mậu Binh & Tiến Lên) */
 .seat-4p-0 { bottom: -18px; left: 50%; transform: translateX(-50%); z-index: 26; }
@@ -2374,4 +2374,142 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* ==========================================================================
+   6-SEAT NON-OVERLAPPING PODS, 3D FRONT CHIP STACKS & ROUND-1000 RAISE INPUT
+   ========================================================================== */
+.seat-pod.pod-side-left {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.seat-pod.pod-side-right {
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 10px;
+}
+
+.seat-pod.pod-hero-row,
+.seat-pod.pod-top-row {
+  gap: 5px;
+}
+
+.seat-main-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.seat-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.seat-front-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 3D Stacked Casino Chips in front of player */
+.seat-chip-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 999px;
+  background: rgba(9, 13, 21, 0.86);
+  border: 1px solid rgba(229, 184, 92, 0.52);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffe5a3;
+  white-space: nowrap;
+}
+
+.seat-chip-stack.stack-bounce {
+  animation: stackPop 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+@keyframes stackPop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+.chip-tower {
+  position: relative;
+  width: 18px;
+  height: 22px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.chip-disc {
+  position: absolute;
+  left: 0;
+  width: 18px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 248, 220, 0.9);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+}
+
+.chip-disc.c-gold { background: linear-gradient(180deg, #f5ce69 0%, #b87e14 100%); }
+.chip-disc.c-red { background: linear-gradient(180deg, #ef5350 0%, #a5181c 100%); }
+.chip-disc.c-blue { background: linear-gradient(180deg, #42a5f5 0%, #1559b5 100%); }
+.chip-disc.c-green { background: linear-gradient(180deg, #2ecc71 0%, #147a3f 100%); }
+
+/* Liêng Round-Thousand Raise Input */
+.raise-num-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(10, 15, 23, 0.92);
+  border: 1px solid var(--border-gold);
+  border-radius: 9px;
+  padding: 3px 5px;
+}
+
+.raise-step-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gold);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.raise-step-btn:hover { background: rgba(229, 184, 92, 0.24); }
+
+.raise-num-input {
+  width: 82px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 900;
+  text-align: center;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 820px) {
+  .seat-pod.pod-side-left,
+  .seat-pod.pod-side-right {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .seat-inline-row { flex-direction: column; gap: 3px; }
+  .seat-1 { left: -6px; bottom: 14%; }
+  .seat-2 { left: -4px; top: 8%; }
+  .seat-4 { right: -4px; top: 8%; }
+  .seat-5 { right: -6px; bottom: 14%; }
 }
