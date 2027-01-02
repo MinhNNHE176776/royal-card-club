@@ -709,6 +709,15 @@
     if (b2) b2.style.display = show ? 'inline-flex' : 'none';
   }
 
+  function updateLobbyBalance() {
+    const valEl = document.getElementById('lobbyMyChips');
+    const pillEl = document.getElementById('lobbyBalancePill');
+    if (!valEl) return;
+    const chips = getLedgerChips(state.playerName, 200000);
+    valEl.textContent = chips.toLocaleString('vi-VN');
+    if (pillEl) pillEl.classList.toggle('broke', chips <= 0);
+  }
+
   function normalizePlayerKey(name) {
     return String(name || '').trim().toLowerCase();
   }
@@ -3466,6 +3475,7 @@
       nameInput.value = state.playerName;
     }
     updateAdminUiVisibility();
+    updateLobbyBalance();
 
     const grid = document.getElementById('lobbyGamesGrid');
     if (!grid) return;
@@ -3759,6 +3769,7 @@
     const actionLabel = applied >= 0 ? `Thêm +${fmtChips(applied)}` : `Rút -${fmtChips(Math.abs(applied))}`;
     showToast(`👑 ${entry.name}: ${actionLabel} chip (Hiện có: ${fmtChips(nextChips)})`);
     pushLog(`👑 Admin ${actionLabel} chip cho ${entry.name} → ${fmtChips(nextChips)}`);
+    updateLobbyBalance();
     renderAdminListModal();
   }
 
@@ -4138,11 +4149,13 @@
     lobbyNameEl.addEventListener('input', (e) => {
       state.playerName = e.target.value.trim().slice(0, 16);
       updateAdminUiVisibility();
+      updateLobbyBalance();
     });
     lobbyNameEl.addEventListener('change', (e) => {
       state.playerName = e.target.value.trim().slice(0, 16);
       savePersisted();
       updateAdminUiVisibility();
+      updateLobbyBalance();
     });
     document.getElementById('btnAdminList')?.addEventListener('click', () => openAdminListModal());
     document.getElementById('btnTableAdminList')?.addEventListener('click', () => openAdminListModal());
