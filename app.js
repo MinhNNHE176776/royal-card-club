@@ -2941,6 +2941,8 @@
 
       const isBroke = seat.active && !!seat.rebuyEndsAt && seat.chips < state.baseBet;
       const rebuySec = isBroke ? Math.max(0, Math.ceil((seat.rebuyEndsAt - Date.now()) / 1000)) : 0;
+      const isWaitingMidHand = seat.active && rd && rd.phase !== 'showdown' && !p;
+      const isWaitingGray = seat.active && !isBroke && (isWaitingMidHand || ((!rd || rd.phase === 'showdown') && !seat.ready));
 
       let tagHTML = '';
       if (!seat.active) tagHTML = `<div class="seat-status-tag">GHẾ TRỐNG</div>`;
@@ -2957,7 +2959,7 @@
           tagHTML = readyPill;
         }
       }
-      else if (isSpectating) tagHTML = `<div class="seat-status-tag">ĐANG XEM (Tối đa ${maxCap}P)</div>`;
+      else if (isWaitingMidHand || isSpectating) tagHTML = `<div class="seat-status-tag tag-raise">⏳ CHỜ HẾT VÁN</div>`;
       else if (p && p.tag) {
         const isSamOne = state.game === 'samloc' && rd.phase === 'playing' && ((p.cardCount !== undefined ? p.cardCount : (p.cards ? p.cards.length : 0)) === 1);
         const isChuongBadge = state.game === 'bacay' && p.isChuong ? `<div class="seat-status-tag tag-raise">👑 CẦM CHƯƠNG</div>` : '';
@@ -2968,7 +2970,7 @@
 
       const onlineDot = seat.isRemote ? `<span class="online-dot" title="Người chơi Online"></span>` : '';
       const plateHTML = `
-        <div class="seat-card-plate" data-open-host="${seatId}" title="${isGuest() ? seat.name : `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}`}">
+        <div class="seat-card-plate" data-open-host="${seatId}" title="${isAdmin() ? `Bấm để cấp chip hoặc chỉnh sửa ghế ${seatId + 1}` : seat.name}">
           <div class="avatar-wrap">
             <div class="avatar-circle" style="background:${seat.active ? seat.color : '#1e2532'}">${seat.active ? seat.avatar : '+'}</div>
             ${isBroke ? `<div class="avatar-countdown ${rebuySec <= 10 ? 'urgent' : ''}" data-rebuy-cd="${seatId}">${rebuySec}s</div>` : ''}
@@ -2978,12 +2980,12 @@
             <div class="seat-name">${onlineDot}${seat.active ? seat.name : `Ghế ${seatId + 1} (Trống)`}</div>
             <div class="seat-chips tabular">
               <span class="mini-chip"></span>
-              <span>${seat.active ? fmtChips(seat.chips) : (isGuest() ? 'Trống' : 'Nhấn để ngồi')}</span>
+              <span>${seat.active ? fmtChips(seat.chips) : 'Ghế trống'}</span>
             </div>
           </div>
         </div>`;
 
-      const basePodCls = `seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isBroke ? 'seat-broke' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}`;
+      const basePodCls = `seat-pod ${seatPosClass} ${!seat.active ? 'empty-seat' : ''} ${isBroke ? 'seat-broke' : ''} ${isWaitingGray ? 'seat-waiting-gray' : ''} ${isTurn ? 'active-turn' : ''} ${isWinner ? 'winner' : ''} ${isFolded ? 'folded' : ''} ${isSpectating ? 'spectating' : ''}`;
 
       // 6-seat horizontal non-overlapping layout (Liêng, 3 Cây, Cát Tê)
       if (maxCap === 6) {
@@ -3316,6 +3318,16 @@
       return;
     }
 
+    if (!rd.players || !rd.players[me]) {
+      leftEl.innerHTML = `
+        <div class="hero-hand-summary">
+          <span class="hero-strength-label">⏳ Đang chờ hết ván hiện tại • Chip: ${fmtChips(mySeat ? mySeat.chips : 0)}</span>
+          <span class="hero-hint-sub">Bạn đã ngồi vào bàn — sẽ tham gia ngay khi ván đấu này kết thúc!</span>
+        </div>`;
+      ctrlEl.innerHTML = `<button class="btn btn-ghost" disabled>⏳ Chờ hết ván...</button>`;
+      return;
+    }
+
     if (state.game === 'lieng') {
       const heroP = rd.players[me];
       const hasCards = heroP && heroP.cards && heroP.cards.every(Boolean);
@@ -3604,6 +3616,7 @@
             `;
           }).join('')}
         </div>`;
+      if (Net) Net.stopProbe();
       return;
     }
 
@@ -3630,6 +3643,7 @@
             <div class="xp-tc-top">
               <span class="xp-game-tag ${tagCls}">${g.name}</span>
               <span class="xp-tc-title">${r.label}</span>
+              <span class="xp-room-occ tabular" data-room-occ="${r.key}">👥 …/${g.max}</span>
             </div>
             <div class="xp-tc-stats">
               <span><span class="online-dot"></span> <strong>${r.stakes}</strong></span>
@@ -3646,6 +3660,21 @@
     `).join('');
 
     grid.innerHTML = `${headerHTML}${roomsHTML}`;
+
+    if (Net && typeof Net.probeRooms === 'function') {
+      const targetCat = g.key;
+      Net.probeRooms(g.rooms.map(r => r.key), (rk, info) => {
+        if (state.view !== 'lobby' || state.lobbyFilter !== targetCat) return;
+        const badge = document.querySelector(`[data-room-occ="${rk}"]`);
+        if (!badge) return;
+        const cnt = Math.min(g.max, Math.max(0, Number(info.count) || 0));
+        badge.classList.toggle('has-players', cnt > 0 && cnt < g.max);
+        badge.classList.toggle('full', cnt >= g.max);
+        badge.textContent = cnt > 0
+          ? `🟢 ${cnt}/${g.max}${info.inProgress ? ' • Đang chơi' : ''}`
+          : `👥 0/${g.max}`;
+      });
+    }
   }
 
   function showLobby() {
@@ -3670,6 +3699,7 @@
   }
 
   function enterRoom(roomKey, overrideName = null) {
+    if (Net && typeof Net.stopProbe === 'function') Net.stopProbe();
     const inputName = overrideName !== null
       ? overrideName
       : (document.getElementById('lobbyPlayerName')?.value || state.playerName || '');
@@ -4131,6 +4161,12 @@
         showLobby();
       },
       onToast(text) { showToast(text); },
+      getRoomProbeInfo() {
+        return {
+          count: state.seats.filter(s => s.active).length,
+          inProgress: !!(state.round && state.round.phase !== 'showdown')
+        };
+      },
       getLocalChips() {
         const s = state.seats[mySeatId()];
         return s && typeof s.chips === 'number' ? s.chips : null;
