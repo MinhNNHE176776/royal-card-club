@@ -2585,6 +2585,40 @@ select:focus-visible {
   border-color: rgba(255, 110, 120, 0.75);
 }
 
+.seat-pod.seat-waiting-gray .avatar-circle {
+  filter: grayscale(1) brightness(0.72);
+  border-color: rgba(180, 190, 210, 0.45);
+}
+
+.seat-pod.seat-waiting-gray .seat-card-plate {
+  opacity: 0.88;
+}
+
+.xp-room-occ {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-secondary);
+}
+
+.xp-room-occ.has-players {
+  background: rgba(46, 204, 113, 0.16);
+  border-color: rgba(46, 204, 113, 0.48);
+  color: #7bf5ad;
+}
+
+.xp-room-occ.full {
+  background: rgba(235, 77, 87, 0.16);
+  border-color: rgba(235, 77, 87, 0.48);
+  color: #ff99a0;
+}
+
 .seat-pod.seat-broke .seat-card-plate {
   border-color: rgba(224, 70, 80, 0.55);
 }
