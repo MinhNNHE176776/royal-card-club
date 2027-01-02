@@ -17,19 +17,73 @@
   const SFX = {
     enabled: true,
     ctx: null,
+    master: null,
+    comp: null,
+    _voice: null,
+    _voicesReady: false,
     init() {
       if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 2.4;
+        this.comp = this.ctx.createDynamicsCompressor();
+        this.comp.threshold.setValueAtTime(-12, this.ctx.currentTime);
+        this.comp.knee.setValueAtTime(18, this.ctx.currentTime);
+        this.comp.ratio.setValueAtTime(6, this.ctx.currentTime);
+        this.comp.attack.setValueAtTime(0.003, this.ctx.currentTime);
+        this.comp.release.setValueAtTime(0.15, this.ctx.currentTime);
+        this.master.connect(this.comp);
+        this.comp.connect(this.ctx.destination);
       }
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this.warmVoices();
     },
-    tone(freq, dur, type = 'sine', gainVal = 0.08, slideTo = null, delayMs = 0) {
+    warmVoices() {
+      if (this._voicesReady || typeof window.speechSynthesis === 'undefined') return;
+      const pick = () => {
+        const list = window.speechSynthesis.getVoices() || [];
+        if (!list.length) return;
+        this._voicesReady = true;
+        const preferred = [
+          /Google US English/i,
+          /Microsoft (Guy|Andrew|Aria|Jenny|David|Zira)/i,
+          /Samantha|Daniel|Alex|Karen/i,
+          /^en[-_]US/i,
+          /^en[-_]GB/i,
+          /^en/i
+        ];
+        for (const rx of preferred) {
+          const hit = list.find(v => rx.test(v.name) || rx.test(v.lang));
+          if (hit) { this._voice = hit; return; }
+        }
+        this._voice = list[0] || null;
+      };
+      pick();
+      if (!this._voicesReady && 'onvoiceschanged' in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = pick;
+      }
+    },
+    speak(text, { rate = 1.05, pitch = 1.0, volume = 1.0 } = {}) {
+      if (!this.enabled || typeof window.speechSynthesis === 'undefined') return;
+      try {
+        this.warmVoices();
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        if (this._voice) u.voice = this._voice;
+        u.lang = (this._voice && this._voice.lang) || 'en-US';
+        u.rate = rate;
+        u.pitch = pitch;
+        u.volume = Math.min(1, Math.max(0, volume));
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    },
+    tone(freq, dur, type = 'sine', gainVal = 0.22, slideTo = null, delayMs = 0) {
       if (!this.enabled) return;
       const run = () => {
         this.init();
-        if (!this.ctx) return;
+        if (!this.ctx || !this.master) return;
         const now = this.ctx.currentTime;
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
@@ -39,18 +93,18 @@
         g.gain.setValueAtTime(gainVal, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + dur);
         osc.connect(g);
-        g.connect(this.ctx.destination);
+        g.connect(this.master);
         osc.start(now);
         osc.stop(now + dur);
       };
       if (delayMs > 0) setTimeout(run, delayMs);
       else run();
     },
-    noise(dur = 0.08, gainVal = 0.05, filterFreq = 1200, delayMs = 0) {
+    noise(dur = 0.08, gainVal = 0.16, filterFreq = 1200, delayMs = 0) {
       if (!this.enabled) return;
       const run = () => {
         this.init();
-        if (!this.ctx) return;
+        if (!this.ctx || !this.master) return;
         const now = this.ctx.currentTime;
         const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
         const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -66,84 +120,88 @@
         g.gain.exponentialRampToValueAtTime(0.001, now + dur);
         src.connect(filt);
         filt.connect(g);
-        g.connect(this.ctx.destination);
+        g.connect(this.master);
         src.start(now);
       };
       if (delayMs > 0) setTimeout(run, delayMs);
       else run();
     },
     card() {
-      this.noise(0.045, 0.055, 2200);
-      this.tone(540, 0.05, 'triangle', 0.045, 250);
+      this.noise(0.05, 0.2, 2200);
+      this.tone(540, 0.055, 'triangle', 0.16, 250);
     },
     chip() {
-      this.tone(2150, 0.055, 'sine', 0.055, 1650);
-      this.tone(2880, 0.045, 'triangle', 0.04, 2400, 32);
+      this.tone(2150, 0.06, 'sine', 0.22, 1650);
+      this.tone(2880, 0.05, 'triangle', 0.18, 2400, 32);
     },
-    // Poker table double wooden knock ("cộc-cộc")
+    // Human voice "Check" + loud wooden double knock
     check() {
-      this.tone(175, 0.065, 'triangle', 0.14, 78, 0);
-      this.noise(0.035, 0.06, 750, 0);
-      this.tone(195, 0.065, 'triangle', 0.13, 84, 115);
-      this.noise(0.035, 0.055, 820, 115);
+      this.speak('Check', { rate: 1.08, pitch: 0.98, volume: 1.0 });
+      this.tone(175, 0.07, 'triangle', 0.38, 78, 0);
+      this.noise(0.04, 0.2, 750, 0);
+      this.tone(195, 0.07, 'triangle', 0.35, 84, 115);
+      this.noise(0.04, 0.18, 820, 115);
     },
-    // Crisp clay-chip double clink
+    // Human voice "Call" + crisp clay-chip clink
     call() {
-      this.tone(2100, 0.06, 'sine', 0.065, 1680, 0);
-      this.tone(2720, 0.05, 'triangle', 0.05, 2300, 40);
-      this.tone(1920, 0.055, 'sine', 0.05, 1520, 90);
+      this.speak('Call', { rate: 1.06, pitch: 0.96, volume: 1.0 });
+      this.tone(2100, 0.065, 'sine', 0.26, 1680, 0);
+      this.tone(2720, 0.055, 'triangle', 0.22, 2300, 42);
+      this.tone(1920, 0.06, 'sine', 0.22, 1520, 92);
     },
-    // Escalating chip stack cascade + confident upward chime
+    // Human voice "Raise!" + escalating chip cascade + upward chime
     raise() {
-      this.tone(1950, 0.055, 'sine', 0.06, 1600, 0);
-      this.tone(2350, 0.055, 'sine', 0.06, 1950, 55);
-      this.tone(2850, 0.065, 'triangle', 0.065, 2450, 110);
-      this.tone(587.33, 0.11, 'triangle', 0.065, null, 70);
-      this.tone(880.0, 0.16, 'triangle', 0.075, null, 150);
+      this.speak('Raise!', { rate: 1.06, pitch: 1.04, volume: 1.0 });
+      this.tone(1950, 0.06, 'sine', 0.25, 1600, 0);
+      this.tone(2350, 0.06, 'sine', 0.25, 1950, 55);
+      this.tone(2850, 0.07, 'triangle', 0.28, 2450, 110);
+      this.tone(587.33, 0.13, 'triangle', 0.25, null, 70);
+      this.tone(880.0, 0.19, 'triangle', 0.28, null, 150);
     },
-    // Dramatic ALL-IN slam + chip tower slide + tension brass chord
+    // Human voice "All in!" + dramatic slam + chip tower slide + brass chord
     allIn() {
-      this.tone(125, 0.28, 'sine', 0.22, 38, 0);
-      this.noise(0.18, 0.12, 650, 0);
+      this.speak('All in!', { rate: 0.96, pitch: 0.88, volume: 1.0 });
+      this.tone(125, 0.32, 'sine', 0.55, 38, 0);
+      this.noise(0.2, 0.34, 650, 0);
       [0, 42, 84, 126, 168, 210].forEach((ms, i) => {
-        this.tone(1900 + i * 190, 0.05, 'sine', 0.055, 1550 + i * 150, ms);
+        this.tone(1900 + i * 190, 0.055, 'sine', 0.22, 1550 + i * 150, ms);
       });
-      this.tone(329.63, 0.36, 'sawtooth', 0.045, null, 120);
-      this.tone(440.0, 0.36, 'triangle', 0.065, null, 150);
-      this.tone(659.25, 0.42, 'triangle', 0.08, null, 190);
+      this.tone(329.63, 0.4, 'sawtooth', 0.16, null, 120);
+      this.tone(440.0, 0.4, 'triangle', 0.24, null, 150);
+      this.tone(659.25, 0.48, 'triangle', 0.28, null, 190);
     },
     // Card-slide whoosh
     fold() {
-      this.noise(0.12, 0.065, 900);
-      this.tone(250, 0.11, 'sine', 0.045, 115);
+      this.noise(0.13, 0.24, 900);
+      this.tone(250, 0.12, 'sine', 0.18, 115);
     },
-    // Bright casino victory arpeggio + coin sparkle
+    // Bright loud casino victory arpeggio + coin sparkle
     win() {
       const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((f, i) => this.tone(f, i === 3 ? 0.32 : 0.13, 'triangle', 0.085, null, i * 85));
-      [260, 340, 420].forEach((ms, i) => this.tone(2400 + i * 320, 0.07, 'sine', 0.04, 2100, ms));
+      notes.forEach((f, i) => this.tone(f, i === 3 ? 0.36 : 0.15, 'triangle', 0.34, null, i * 85));
+      [260, 340, 420].forEach((ms, i) => this.tone(2400 + i * 320, 0.08, 'sine', 0.22, 2100, ms));
     },
-    // EPIC Jackpot / Big Win / Ăn Trắng / Sáp / Sảnh Rồng explosion & fanfare!
+    // EPIC LOUD Jackpot / Big Win / Ăn Trắng / Sáp / Sảnh Rồng explosion & fanfare!
     jackpot() {
       // Stage 1: Explosive boom + firework crackle
-      this.tone(135, 0.35, 'sine', 0.24, 34, 0);
-      this.noise(0.28, 0.14, 1400, 0);
-      this.noise(0.22, 0.1, 2800, 120);
+      this.tone(135, 0.38, 'sine', 0.6, 34, 0);
+      this.noise(0.3, 0.36, 1400, 0);
+      this.noise(0.24, 0.28, 2800, 120);
       // Stage 2: Triumphant golden fanfare chord progression
       const fanfare = [
-        [523.25, 0.14, 80], [659.25, 0.14, 170], [783.99, 0.16, 260],
-        [1046.5, 0.22, 360], [1318.5, 0.24, 480], [1567.98, 0.45, 600]
+        [523.25, 0.16, 80], [659.25, 0.16, 170], [783.99, 0.18, 260],
+        [1046.5, 0.25, 360], [1318.5, 0.28, 480], [1567.98, 0.5, 600]
       ];
       fanfare.forEach(([f, d, ms]) => {
-        this.tone(f, d, 'triangle', 0.1, null, ms);
-        this.tone(f * 0.5, d, 'sawtooth', 0.035, null, ms);
+        this.tone(f, d, 'triangle', 0.34, null, ms);
+        this.tone(f * 0.5, d, 'sawtooth', 0.14, null, ms);
       });
       // Stage 3: Rapid 10-coin golden waterfall
       for (let i = 0; i < 10; i++) {
-        this.tone(2200 + (i % 4) * 380, 0.08, 'sine', 0.05, 1900 + (i % 3) * 240, 360 + i * 75);
+        this.tone(2200 + (i % 4) * 380, 0.09, 'sine', 0.22, 1900 + (i % 3) * 240, 360 + i * 75);
       }
     },
-    error() { this.tone(180, 0.12, 'sawtooth', 0.05, 140); }
+    error() { this.tone(180, 0.14, 'sawtooth', 0.2, 140); }
   };
 
   // =========================================================================
@@ -4236,9 +4294,14 @@
       showToast(`Đã đổi mặt bàn: ${{ emerald: 'WPT Emerald', crimson: 'N8 Crimson', navy: 'Royal Midnight' }[state.theme]}`);
     });
     document.getElementById('btnSfxToggle').addEventListener('click', (e) => {
-      SFX.enabled = !SFX.enabled; e.currentTarget.textContent = SFX.enabled ? '🔊' : '🔇';
-      showToast(SFX.enabled ? 'Đã bật âm thanh' : 'Đã tắt âm thanh');
+      SFX.enabled = !SFX.enabled;
+      e.currentTarget.textContent = SFX.enabled ? '🔊' : '🔇';
+      if (!SFX.enabled && typeof window.speechSynthesis !== 'undefined') {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+      showToast(SFX.enabled ? 'Đã bật âm thanh & giọng đọc' : 'Đã tắt âm thanh');
     });
+    window.addEventListener('pointerdown', () => SFX.init(), { once: true });
 
     document.querySelectorAll('.modal-backdrop').forEach(bg => {
       bg.addEventListener('click', (e) => {
