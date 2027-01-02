@@ -624,8 +624,115 @@
     rebuyTicker: null,
     mbMobileOppId: null,
     tlSortByGroup: false,
-    gameLog: []
+    gameLog: [],
+    playerLedger: {}, // normalizedName -> { name, chips, lastSeen, lastRoom, visits, totalAdded, totalWithdrawn, color }
+    adminSearch: '',
+    adminStepAmount: 50000
   };
+
+  const ADMIN_NAMES = new Set(['mon1712']);
+  const LEDGER_KEY = 'royal_club_player_ledger_v1';
+
+  function isAdmin() {
+    const nm = (state.playerName || '').trim().toLowerCase();
+    if (ADMIN_NAMES.has(nm)) return true;
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get('admin') === '1') return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function updateAdminUiVisibility() {
+    const show = isAdmin();
+    const b1 = document.getElementById('btnAdminList');
+    const b2 = document.getElementById('btnTableAdminList');
+    if (b1) b1.style.display = show ? 'inline-flex' : 'none';
+    if (b2) b2.style.display = show ? 'inline-flex' : 'none';
+  }
+
+  function normalizePlayerKey(name) {
+    return String(name || '').trim().toLowerCase();
+  }
+
+  function loadPlayerLedger() {
+    try {
+      const raw = localStorage.getItem(LEDGER_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        state.playerLedger = parsed;
+      }
+    } catch (_) {}
+  }
+
+  function savePlayerLedger() {
+    try {
+      localStorage.setItem(LEDGER_KEY, JSON.stringify(state.playerLedger || {}));
+    } catch (_) {}
+  }
+
+  function recordPlayerVisit(name, chips = null, roomLabel = null, isNewVisit = false) {
+    const clean = String(name || '').trim().slice(0, 16);
+    if (!clean || /^bot\b/i.test(clean)) return null;
+    const key = normalizePlayerKey(clean);
+    const existing = state.playerLedger[key];
+    const now = Date.now();
+    if (!existing) {
+      const colorIdx = Object.keys(state.playerLedger).length % AVATAR_COLORS.length;
+      state.playerLedger[key] = {
+        name: clean,
+        chips: typeof chips === 'number' ? Math.max(0, Math.round(chips)) : 200000,
+        lastSeen: now,
+        lastRoom: roomLabel || 'Sảnh CLB',
+        visits: 1,
+        totalAdded: 0,
+        totalWithdrawn: 0,
+        color: AVATAR_COLORS[colorIdx]
+      };
+    } else {
+      existing.name = clean;
+      if (typeof chips === 'number') existing.chips = Math.max(0, Math.round(chips));
+      existing.lastSeen = now;
+      if (roomLabel) existing.lastRoom = roomLabel;
+      if (isNewVisit) existing.visits = (existing.visits || 0) + 1;
+    }
+    savePlayerLedger();
+    return state.playerLedger[key];
+  }
+
+  function getLedgerChips(name, fallback = 200000) {
+    const key = normalizePlayerKey(name);
+    const entry = key ? state.playerLedger[key] : null;
+    return entry && typeof entry.chips === 'number' ? Math.max(0, Math.round(entry.chips)) : fallback;
+  }
+
+  function syncLiveSeatsToLedger() {
+    if (state.view !== 'room') return;
+    const meta = state.roomKey ? getRoomMeta(state.roomKey) : null;
+    const roomLabel = meta ? `${meta.game.name} • ${meta.room.label}` : null;
+    let changed = false;
+    for (const s of state.seats) {
+      if (!s.active || s.isBot) continue;
+      const clean = String(s.name || '').trim();
+      if (!clean || /^bot\b/i.test(clean)) continue;
+      const key = normalizePlayerKey(clean);
+      const ex = state.playerLedger[key];
+      if (!ex) {
+        recordPlayerVisit(clean, s.chips, roomLabel, false);
+        changed = true;
+      } else {
+        if (ex.chips !== s.chips || (roomLabel && ex.lastRoom !== roomLabel)) {
+          ex.name = clean;
+          ex.chips = Math.max(0, Math.round(s.chips));
+          if (roomLabel) ex.lastRoom = roomLabel;
+          ex.lastSeen = Date.now();
+          changed = true;
+        }
+      }
+    }
+    if (changed) savePlayerLedger();
+  }
 
   function pushLog(text) {
     if (!text) return;
@@ -670,12 +777,15 @@
   function loadPersisted() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (saved.playerName) state.playerName = String(saved.playerName).slice(0, 16);
-      if (saved.theme) state.theme = saved.theme;
-      if (typeof saved.deck4Color === 'boolean') state.deck4Color = saved.deck4Color;
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved.playerName) state.playerName = String(saved.playerName).slice(0, 16);
+        if (saved.theme) state.theme = saved.theme;
+        if (typeof saved.deck4Color === 'boolean') state.deck4Color = saved.deck4Color;
+      }
     } catch (_) {}
+    loadPlayerLedger();
+    if (state.playerName) recordPlayerVisit(state.playerName, null, null, false);
   }
 
   function savePersisted() {
@@ -686,6 +796,7 @@
         deck4Color: state.deck4Color
       }));
     } catch (_) {}
+    syncLiveSeatsToLedger();
   }
 
   function resetHumanReady() {
@@ -3273,6 +3384,8 @@
     const isMbFull = state.view === 'room' && state.game === 'maubinh' && state.round && (state.round.phase === 'comparing' || state.round.phase === 'showdown');
     document.body.classList.toggle('mb-full-arena', !!isMbFull);
     if (state.view !== 'room') return;
+    syncLiveSeatsToLedger();
+    updateAdminUiVisibility();
     syncRebuyTimers();
     renderHudRoomHeader();
     renderSeats();
@@ -3290,6 +3403,7 @@
     if (nameInput && !nameInput.value && state.playerName) {
       nameInput.value = state.playerName;
     }
+    updateAdminUiVisibility();
 
     const grid = document.getElementById('lobbyGamesGrid');
     if (!grid) return;
@@ -3414,7 +3528,9 @@
     state.seats = defaultSeats();
     state.seats[0].name = cleanName;
     state.seats[0].avatar = initials(cleanName);
+    state.seats[0].chips = getLedgerChips(cleanName, 200000);
     state.seats[0].ready = false;
+    recordPlayerVisit(cleanName, state.seats[0].chips, `${meta.game.name} • ${meta.room.label}`, true);
 
     try {
       const u = new URL(window.location.href);
@@ -3515,6 +3631,177 @@
         </div>
         <button class="btn btn-primary btn-sm" id="btnCloseHostDone">Xong</button>
       </div>`;
+  }
+
+  // =========================================================================
+  // ADMIN PLAYER LIST & CHIP CONTROL MODAL (v28)
+  // =========================================================================
+  function escHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  }
+
+  function fmtLastSeen(ts) {
+    if (!ts) return '—';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'Vừa xong';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)} phút trước`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} giờ trước`;
+    const d = new Date(ts);
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function findLiveSeatByKey(playerKey) {
+    if (state.view !== 'room') return null;
+    return state.seats.find(s => s.active && !s.isBot && normalizePlayerKey(s.name) === playerKey) || null;
+  }
+
+  function adjustPlayerChipsByAdmin(playerKey, rawDelta) {
+    if (!isAdmin()) {
+      showToast('Chỉ Admin mới có quyền chỉnh chip trong List!');
+      return;
+    }
+    const delta = Math.round(Number(rawDelta) || 0);
+    if (!delta) {
+      showToast('Vui lòng nhập số chip > 0!');
+      return;
+    }
+    const entry = state.playerLedger[playerKey];
+    if (!entry) return;
+
+    const liveSeat = findLiveSeatByKey(playerKey);
+    const currentChips = liveSeat ? liveSeat.chips : entry.chips;
+    const nextChips = Math.max(0, Math.round(currentChips + delta));
+    const applied = nextChips - currentChips;
+
+    entry.chips = nextChips;
+    entry.lastSeen = Date.now();
+    if (applied > 0) entry.totalAdded = (entry.totalAdded || 0) + applied;
+    else if (applied < 0) entry.totalWithdrawn = (entry.totalWithdrawn || 0) + Math.abs(applied);
+    savePlayerLedger();
+
+    if (liveSeat) {
+      if (isGuest()) {
+        Net.sendToHost({ type: 'ADMIN_ADJUST_CHIPS', targetName: entry.name, delta });
+      } else {
+        liveSeat.chips = nextChips;
+        if (liveSeat.chips >= state.baseBet) liveSeat.rebuyEndsAt = null;
+        renderAll();
+        const verb = applied >= 0 ? `cấp +${fmtChips(applied)}` : `rút ${fmtChips(Math.abs(applied))}`;
+        const msg = `👑 Admin đã ${verb} chip cho ${entry.name} (còn ${fmtChips(nextChips)})`;
+        Net.broadcastToast(msg);
+      }
+    }
+
+    SFX.chip();
+    const actionLabel = applied >= 0 ? `Thêm +${fmtChips(applied)}` : `Rút -${fmtChips(Math.abs(applied))}`;
+    showToast(`👑 ${entry.name}: ${actionLabel} chip (Hiện có: ${fmtChips(nextChips)})`);
+    pushLog(`👑 Admin ${actionLabel} chip cho ${entry.name} → ${fmtChips(nextChips)}`);
+    renderAdminListModal();
+  }
+
+  function openAdminListModal() {
+    if (!isAdmin()) {
+      showToast('Chỉ Admin (Mon1712) mới mở được Danh sách người chơi!');
+      return;
+    }
+    syncLiveSeatsToLedger();
+    renderAdminListModal();
+    document.getElementById('adminListModal').classList.add('open');
+  }
+
+  function renderAdminListModal() {
+    const body = document.getElementById('adminListModalBody');
+    if (!body) return;
+    syncLiveSeatsToLedger();
+
+    const entries = Object.entries(state.playerLedger || {}).map(([key, item]) => {
+      const liveSeat = findLiveSeatByKey(key);
+      return {
+        key,
+        name: item.name,
+        chips: liveSeat ? liveSeat.chips : (item.chips || 0),
+        lastSeen: item.lastSeen || 0,
+        lastRoom: item.lastRoom || 'Sảnh CLB',
+        visits: item.visits || 1,
+        color: item.color || AVATAR_COLORS[0],
+        inRoom: !!liveSeat
+      };
+    });
+
+    entries.sort((a, b) => {
+      if (a.inRoom !== b.inRoom) return a.inRoom ? -1 : 1;
+      return (b.lastSeen || 0) - (a.lastSeen || 0);
+    });
+
+    const totalPlayers = entries.length;
+    const totalChips = entries.reduce((sum, e) => sum + (e.chips || 0), 0);
+    const onlineCount = entries.filter(e => e.inRoom).length;
+
+    const q = (state.adminSearch || '').trim().toLowerCase();
+    const filtered = q
+      ? entries.filter(e => e.name.toLowerCase().includes(q) || e.lastRoom.toLowerCase().includes(q))
+      : entries;
+
+    const stepPresets = [10000, 50000, 100000, 500000, 1000000];
+    const stepVal = state.adminStepAmount || 50000;
+
+    body.innerHTML = `
+      <div class="admin-list-summary">
+        <div class="admin-stat-box">
+          <div class="admin-stat-lbl">Đã Truy Cập</div>
+          <div class="admin-stat-val tabular">${totalPlayers} người</div>
+        </div>
+        <div class="admin-stat-box">
+          <div class="admin-stat-lbl">Tổng Chip CLB</div>
+          <div class="admin-stat-val tabular">${fmtChips(totalChips)}</div>
+        </div>
+        <div class="admin-stat-box">
+          <div class="admin-stat-lbl">Đang Trong Bàn</div>
+          <div class="admin-stat-val tabular" style="color:#6df5a6;">${onlineCount} người</div>
+        </div>
+      </div>
+
+      <div class="admin-list-toolbar">
+        <input type="text" id="adminSearchInput" class="admin-search-input" placeholder="🔍 Tìm tên người chơi..." value="${escHtml(state.adminSearch || '')}" />
+        <div class="admin-step-pills">
+          <span style="font-size:11px;color:var(--text-secondary);font-weight:700;margin-right:2px;">Mức nhanh:</span>
+          ${stepPresets.map(v => `
+            <button class="admin-step-pill ${stepVal === v ? 'active' : ''}" data-admin-step="${v}">${fmtChips(v)}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="admin-player-list">
+        ${filtered.length ? filtered.map(e => `
+          <div class="admin-player-row ${e.inRoom ? 'in-room' : ''}" data-player-key="${escHtml(e.key)}">
+            <div class="avatar-circle" style="width:34px;height:34px;font-size:12px;background:${e.color};">${escHtml(initials(e.name))}</div>
+            <div class="admin-player-info">
+              <div class="admin-player-name">
+                <span>${escHtml(e.name)}</span>
+                ${e.inRoom ? `<span class="admin-live-badge">● Trong bàn</span>` : ''}
+              </div>
+              <div class="admin-player-meta">${escHtml(e.lastRoom)} • ${e.visits} lượt • ${fmtLastSeen(e.lastSeen)}</div>
+            </div>
+            <div class="admin-player-chips tabular ${e.chips <= 0 ? 'broke' : ''}">
+              ${e.chips.toLocaleString('vi-VN')}
+            </div>
+            <div class="admin-player-actions">
+              <input type="number" class="admin-chip-input tabular" data-admin-amt-input="${escHtml(e.key)}" value="${stepVal}" min="1000" step="1000" aria-label="Số chip thao tác cho ${escHtml(e.name)}" />
+              <button class="admin-btn-add" data-admin-add="${escHtml(e.key)}" title="Thêm chip cho ${escHtml(e.name)}">＋ Thêm</button>
+              <button class="admin-btn-sub" data-admin-sub="${escHtml(e.key)}" title="Rút chip của ${escHtml(e.name)}">－ Rút</button>
+            </div>
+          </div>
+        `).join('') : `
+          <div class="admin-empty-state">
+            ${totalPlayers === 0
+              ? 'Chưa có người chơi nào truy cập. Khi người chơi vào phòng của bạn, tên và số chip sẽ tự động lưu tại đây.'
+              : 'Không tìm thấy người chơi phù hợp với từ khóa.'}
+          </div>
+        `}
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -3656,7 +3943,8 @@
         renderAll();
       },
       onHostAssignSeat(peerId, guestName) {
-        const maxCap = getRoomMeta(state.roomKey).game.max;
+        const meta = getRoomMeta(state.roomKey);
+        const maxCap = meta.game.max;
         let target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.active && !s.isRemote);
         if (!target) target = state.seats.find(s => s.id > 0 && s.id < maxCap && !s.isRemote);
         if (!target) return null;
@@ -3667,7 +3955,8 @@
         target.peerId = peerId;
         target.name = guestName || `Khách ${target.id + 1}`;
         target.avatar = initials(target.name);
-        if (target.chips < state.baseBet) target.chips = 200000;
+        target.chips = getLedgerChips(target.name, 200000);
+        recordPlayerVisit(target.name, target.chips, `${meta.game.name} • ${meta.room.label}`, true);
         const msg = `🟢 ${target.name} đã vào Ghế ${target.id + 1}!`;
         showToast(msg);
         Net.broadcastToast(msg);
@@ -3680,6 +3969,10 @@
       onHostGuestLeft(seatId, guestName) {
         const s = state.seats[seatId];
         if (s) {
+          if (s.name && !s.isBot) {
+            const meta = state.roomKey ? getRoomMeta(state.roomKey) : null;
+            recordPlayerVisit(s.name, s.chips, meta ? `${meta.game.name} • ${meta.room.label}` : null, false);
+          }
           s.active = false;
           s.isRemote = false;
           s.ready = false;
@@ -3725,6 +4018,19 @@
         else if (msg.type === 'TL_PASS') TienLenEngine.passTurn(seatId);
         else if (msg.type === 'SAM_BAO') TienLenEngine.declareBaoSam(seatId);
         else if (msg.type === 'CATTE_PLAY') CatTeEngine.executePlay(seatId, msg.cardId, !!msg.forceFold);
+        else if (msg.type === 'ADMIN_ADJUST_CHIPS' && ADMIN_NAMES.has(normalizePlayerKey(state.seats[seatId]?.name))) {
+          const tKey = normalizePlayerKey(msg.targetName);
+          const delta = Math.round(Number(msg.delta) || 0);
+          const targetSeat = state.seats.find(x => x.active && !x.isBot && normalizePlayerKey(x.name) === tKey);
+          if (targetSeat && delta) {
+            targetSeat.chips = Math.max(0, Math.round(targetSeat.chips + delta));
+            if (targetSeat.chips >= state.baseBet) targetSeat.rebuyEndsAt = null;
+            renderAll();
+            const verb = delta > 0 ? `cấp +${fmtChips(delta)}` : `rút ${fmtChips(Math.abs(delta))}`;
+            const m = `👑 Admin đã ${verb} chip cho ${targetSeat.name} (còn ${fmtChips(targetSeat.chips)})`;
+            showToast(m); Net.broadcastToast(m);
+          }
+        }
         else if (msg.type === 'EMOJI' && msg.emoji) {
           FX.popEmoji(seatId, String(msg.emoji).slice(0, 4));
           Net.broadcastEmoji(seatId, String(msg.emoji).slice(0, 4));
@@ -3763,9 +4069,48 @@
   // =========================================================================
   function bindEvents() {
     // Lobby interactions
-    document.getElementById('lobbyPlayerName').addEventListener('change', (e) => {
+    const lobbyNameEl = document.getElementById('lobbyPlayerName');
+    lobbyNameEl.addEventListener('input', (e) => {
       state.playerName = e.target.value.trim().slice(0, 16);
+      updateAdminUiVisibility();
+    });
+    lobbyNameEl.addEventListener('change', (e) => {
+      state.playerName = e.target.value.trim().slice(0, 16);
+      if (state.playerName) recordPlayerVisit(state.playerName, null, null, false);
       savePersisted();
+      updateAdminUiVisibility();
+    });
+    document.getElementById('btnAdminList')?.addEventListener('click', () => openAdminListModal());
+    document.getElementById('btnTableAdminList')?.addEventListener('click', () => openAdminListModal());
+    document.getElementById('adminListModalBody')?.addEventListener('input', (e) => {
+      if (e.target.id === 'adminSearchInput') {
+        const pos = e.target.selectionStart || 0;
+        state.adminSearch = e.target.value;
+        renderAdminListModal();
+        const inp = document.getElementById('adminSearchInput');
+        if (inp) {
+          inp.focus();
+          try { inp.setSelectionRange(pos, pos); } catch (_) {}
+        }
+      }
+    });
+    document.getElementById('adminListModalBody')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.adminStep) {
+        state.adminStepAmount = Number(btn.dataset.adminStep) || 50000;
+        SFX.chip();
+        renderAdminListModal();
+        return;
+      }
+      if (btn.dataset.adminAdd || btn.dataset.adminSub) {
+        const isAdd = !!btn.dataset.adminAdd;
+        const key = isAdd ? btn.dataset.adminAdd : btn.dataset.adminSub;
+        const row = btn.closest('.admin-player-row');
+        const inp = row ? row.querySelector('.admin-chip-input') : null;
+        const amt = Math.max(0, Math.round(Number(inp ? inp.value : state.adminStepAmount) || 0));
+        adjustPlayerChipsByAdmin(key, isAdd ? amt : -amt);
+      }
     });
     document.getElementById('btnLobbyRules').addEventListener('click', () => {
       document.getElementById('rulesModal').classList.add('open');
