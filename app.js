@@ -625,7 +625,7 @@
         const isShowdown = rd.phase === 'showdown';
 
         if (rd.game === 'lieng') {
-          const reveal = isSelf || (isShowdown && !p.folded);
+          const reveal = isSelf || !!p.shown;
           safePlayers[sid] = {
             ...p,
             cards: reveal ? p.cards : p.cards.map(() => null)
@@ -879,13 +879,14 @@
           folded: false,
           allIn: seat.chips === 0,
           acted: false,
+          shown: false,
           tag: `Sàn ${fmtChips(ante)}`,
           tagClass: 'tag-info'
         };
       }
       const firstIdx = (order.indexOf(state.dealerIdx) + 1) % order.length;
       state.round = {
-        game: 'lieng', phase: 'betting', order, players, pot,
+        game: 'lieng', phase: 'betting', winByFold: false, order, players, pot,
         currentBet: state.baseBet, minRaise: state.baseBet,
         turnIdx: order[firstIdx], winners: [],
         banner: `Ván #${state.handNumber} • Tiền sàn ${fmtChips(state.baseBet)} • Lượt của ${state.seats[order[firstIdx]].name}`
@@ -978,7 +979,7 @@
     },
 
     finishByFold(winnerId) {
-      const rd = state.round; rd.phase = 'showdown'; rd.turnIdx = -1; rd.winners = [winnerId];
+      const rd = state.round; rd.phase = 'showdown'; rd.winByFold = true; rd.turnIdx = -1; rd.winners = [winnerId];
       state.seats[winnerId].chips += rd.pot;
       rd.players[winnerId].tag = `THẮNG +${fmtChips(rd.pot)}`; rd.players[winnerId].tagClass = 'tag-win';
       rd.banner = `${state.seats[winnerId].name} thắng ${fmtChips(rd.pot)} chip (đối thủ úp bài)!`;
@@ -988,7 +989,7 @@
     },
 
     showdown() {
-      const rd = state.round; rd.phase = 'showdown'; rd.turnIdx = -1;
+      const rd = state.round; rd.phase = 'showdown'; rd.winByFold = false; rd.turnIdx = -1;
       const alive = this.activeNonFolded();
       let bestIds = [alive[0]];
       for (let i = 1; i < alive.length; i++) {
@@ -999,6 +1000,7 @@
       bestIds.forEach(id => { state.seats[id].chips += share; });
       rd.winners = bestIds;
       alive.forEach(id => {
+        rd.players[id].shown = true;
         const ev = R.LiengRules.evaluateHand(rd.players[id].cards);
         if (bestIds.includes(id)) { rd.players[id].tag = `${ev.label} • +${fmtChips(share)}`; rd.players[id].tagClass = 'tag-win'; }
         else { rd.players[id].tag = ev.label; rd.players[id].tagClass = 'tag-info'; }
@@ -1008,6 +1010,29 @@
       resetHumanReady();
       SFX.win(); savePersisted(); renderAll();
       bestIds.forEach(id => FX.collectAllChipsToWinner(rd.order, id, share));
+    },
+
+    showCards(seatId) {
+      if (isGuest()) { Net.sendToHost({ type: 'LIENG_SHOW' }); return; }
+      const rd = state.round;
+      if (!rd || rd.game !== 'lieng' || rd.phase !== 'showdown') return;
+      const p = rd.players[seatId];
+      if (!p || p.shown || !p.cards || p.cards.length !== 3) return;
+      p.shown = true;
+      const ev = R.LiengRules.evaluateHand(p.cards);
+      if (rd.winners && rd.winners.includes(seatId)) {
+        p.tag = `${ev.label} • THẮNG +${fmtChips(rd.pot)}`;
+        p.tagClass = 'tag-win';
+      } else {
+        p.tag = `👁 SHOW: ${ev.label}`;
+        p.tagClass = 'tag-info';
+      }
+      const msg = `👁 ${state.seats[seatId].name} đã Show bài: ${ev.label}!`;
+      showToast(msg);
+      Net.broadcastToast(msg);
+      pushLog(msg);
+      SFX.card();
+      renderAll();
     },
 
     checkBotTurn() {
@@ -2360,7 +2385,7 @@
       let cardsHTML = '';
       if (p && seat.active) {
         if (state.game === 'lieng') {
-          const reveal = isHero || (rd.phase === 'showdown' && !p.folded);
+          const reveal = isHero || !!p.shown;
           cardsHTML = p.cards.map(c => renderCardHTML(c, { mini: !isHero, hero: isHero, faceDown: !reveal || !c })).join('');
         } else if (state.game === 'bacay' && p.cards.length === 3) {
           const reveal = isHero || p.revealed;
@@ -2740,10 +2765,14 @@
       const mbDetailBtnHTML = (state.game === 'maubinh' && state.lastMbResult)
         ? `<button class="btn btn-ghost" id="btnMbShowResult">📊 Chi Tiết Ván</button>`
         : '';
+      const liengMyP = (rd && rd.phase === 'showdown' && state.game === 'lieng' && rd.players) ? rd.players[me] : null;
+      const liengShowBtnHTML = (liengMyP && !liengMyP.shown)
+        ? `<button class="btn btn-raise" id="btnLiengShow">👁 Show Bài</button>`
+        : '';
 
       ctrlEl.innerHTML = isGuest()
-        ? `${mbDetailBtnHTML}${readyBtnHTML}<span class="hero-hint-sub">${canStart ? '🚀 Đang bắt đầu ván mới...' : ''}</span>`
-        : `${mbDetailBtnHTML}<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Bot</button>
+        ? `${liengShowBtnHTML}${mbDetailBtnHTML}${readyBtnHTML}<span class="hero-hint-sub">${canStart ? '🚀 Đang bắt đầu ván mới...' : ''}</span>`
+        : `${liengShowBtnHTML}${mbDetailBtnHTML}<button class="btn btn-ghost" id="btnAddBotDock">🤖 + Bot</button>
            <button class="btn btn-ghost" id="btnOpenHostDock">💰 Cấp Chip</button>
            ${readyBtnHTML}`;
       return;
@@ -3409,6 +3438,7 @@
         if (!msg || !msg.type) return;
         if (msg.type === 'TOGGLE_READY') toggleReady(seatId);
         else if (msg.type === 'LIENG_ACT') LiengEngine.act(seatId, msg.action, msg.amount);
+        else if (msg.type === 'LIENG_SHOW') LiengEngine.showCards(seatId);
         else if (msg.type === 'BACAY_BET') BaCayEngine.setBet(seatId, msg.mult);
         else if (msg.type === 'MB_SWAP') MauBinhEngine.swapCards(seatId, msg.from, msg.to);
         else if (msg.type === 'MB_SET_LAYOUT') MauBinhEngine.applyLayoutByIds(seatId, msg.layout);
@@ -3708,6 +3738,7 @@
       else if (t.id === 'btnAddBotDock') addOneBot();
       else if (t.id === 'btnOpenHostDock') openHostModal(null);
       else if (t.id === 'btnMbShowResult') MauBinhEngine.openResultModal();
+      else if (t.id === 'btnLiengShow') LiengEngine.showCards(me);
       else if (t.id === 'btnLiengFold') LiengEngine.act(me, 'fold');
       else if (t.id === 'btnLiengCall') {
         const toCall = Math.max(0, state.round.currentBet - state.round.players[me].bet);
